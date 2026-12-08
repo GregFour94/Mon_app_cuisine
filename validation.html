@@ -161,14 +161,37 @@
     const ALL_YEAR = 'Toute l\'année';
     const ORIGINS = { fichier: 'Fichier', lien: 'Lien', compte: 'Compte' };
 
-    let pending = Cuisine.getPending();
-    let currentId = pending[0]?.id || null;
+    // Recettes à valider et recettes du carnet courant, chargées au démarrage (voir load()).
+    let pending = [];
+    let recipesCache = [];
+    let currentId = null;
     let filter = 'toutes';
     const selected = new Set();
     let bulkSeasons = new Set();
     let bulkMeals = new Set();
 
-    const save = () => Cuisine.savePending(pending);
+    // Enregistre les recettes à valider modifiées, regroupées 400 ms après la dernière modification.
+    const dirty = new Set();
+    let saveTimer = null;
+    function save(items) {
+      items.forEach(p => dirty.add(p.id));
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flush, 400);
+    }
+    async function flush() {
+      clearTimeout(saveTimer);
+      const ids = [...dirty];
+      dirty.clear();
+      for (const id of ids) {
+        const p = pending.find(x => x.id === id);
+        if (!p) continue;
+        try {
+          await Cuisine.store.savePending(p);
+        } catch (err) {
+          notify('warn', 'Une modification n\'a pas pu être enregistrée : ' + err.message);
+        }
+      }
+    }
     const isReady = p => !Cuisine.pendingMissing(p).length;
     const sourceLabel = p => p.origin === 'fichier'
       ? ({ photo: 'Photo', texte: 'Texte', pdf: 'PDF' }[p.platform] || 'Document')
@@ -176,7 +199,7 @@
 
     function duplicateOf(p) {
       const t = Cuisine.normalize(p.recipe.title);
-      return Cuisine.getRecipes().find(r => (t && Cuisine.normalize(r.title) === t) || (p.recipe.source && r.source === p.recipe.source));
+      return recipesCache.find(r => (t && Cuisine.normalize(r.title) === t) || (p.recipe.source && r.source === p.recipe.source));
     }
 
     function notify(kind, text) {
@@ -189,34 +212,43 @@
     }
 
     // ---- Passage dans la base définitive ----
-    function validate(ids) {
-      const recipes = Cuisine.getRecipes();
-      const done = [];
-      ids.forEach(id => {
+    // Ajoute au carnet les recettes prêtes parmi ids ; renvoie le nombre de recettes ajoutées.
+    async function validate(ids) {
+      await flush();
+      let count = 0;
+      for (const id of ids) {
         const p = pending.find(x => x.id === id);
-        if (!p || !isReady(p)) return;
+        if (!p || !isReady(p)) continue;
         const notes = [p.recipe.notes, p.fileName && !p.recipe.source ? 'Importée depuis le fichier ' + p.fileName : ''].filter(Boolean).join('\n');
         const recipe = Cuisine.cleanRecipe({
           ...p.recipe, id: undefined, seasons: p.allYear ? [] : p.recipe.seasons, notes, createdAt: new Date().toISOString(),
-          sourcePlatform: p.origin === 'fichier' ? 'Fichier importé' : p.siteName || sourceLabel(p), importedAt: p.importedAt, image: p.hasImage
+          sourcePlatform: p.origin === 'fichier' ? 'Fichier importé' : p.siteName || sourceLabel(p), importedAt: p.importedAt
         });
-        recipes.push(recipe);
-        done.push([p, recipe]);
-      });
-      if (!done.length || !Cuisine.saveRecipes(recipes)) return 0;
-      done.forEach(([p, recipe]) => { if (p.hasImage) Cuisine.images.move(Cuisine.pendingImageKey(p.id), recipe.id); });
-      done.forEach((pair, i) => { done[i] = pair[0]; });
-      pending = pending.filter(p => !done.includes(p));
-      done.forEach(p => selected.delete(p.id));
-      save();
-      return done.length;
+        try {
+          recipesCache.push(await Cuisine.store.validatePending(p.id, recipe));
+          pending = pending.filter(x => x !== p);
+          selected.delete(p.id);
+          count++;
+        } catch (err) {
+          notify('warn', '« ' + (p.recipe.title || 'Sans nom') + ' » n\'a pas pu être ajoutée : ' + err.message);
+          return count;
+        }
+      }
+      return count;
     }
 
-    function reject(ids) {
-      ids.forEach(id => Cuisine.images.remove(Cuisine.pendingImageKey(id)));
-      pending = pending.filter(p => !ids.includes(p.id));
-      ids.forEach(id => selected.delete(id));
-      save();
+    async function reject(ids) {
+      for (const id of ids) {
+        try {
+          await Cuisine.store.deletePending(id);
+          pending = pending.filter(p => p.id !== id);
+          selected.delete(id);
+          dirty.delete(id);
+        } catch (err) {
+          notify('warn', 'Une recette n\'a pas pu être rejetée : ' + err.message);
+          return;
+        }
+      }
     }
 
     function moveOn(fromIndex) {
@@ -245,7 +277,7 @@
         cb.addEventListener('change', () => { cb.checked ? selected.add(p.id) : selected.delete(p.id); renderBulk(); });
         const row = el('div', { className: 'item', tabIndex: 0, ariaCurrent: String(p.id === currentId) }, [
           cb,
-          p.hasImage ? Cuisine.fillImage(el('img', { className: 'thumb', alt: '' }), Cuisine.pendingImageKey(p.id)) : el('span', { className: 'thumb', textContent: sourceLabel(p).slice(0, 4).toUpperCase() }),
+          p.hasImage ? Cuisine.fillImage(el('img', { className: 'thumb', alt: '' }), 'attente', p.id) : el('span', { className: 'thumb', textContent: sourceLabel(p).slice(0, 4).toUpperCase() }),
           el('div', { className: 'info' }, [
             el('b', { className: p.recipe.title ? '' : 'untitled', textContent: p.recipe.title || 'Sans nom' }),
             el('div', { className: 'sub' }, [
@@ -305,27 +337,27 @@
         if (bulkMeals.size) p.recipe.meals = Object.keys(Cuisine.MEALS).filter(m => bulkMeals.has(m));
         if (cat) p.recipe.category = cat;
       });
-      save();
+      save(pending.filter(p => selected.has(p.id)));
       notify('ok', 'Modifications appliquées à ' + plural(selected.size, 'recette') + '.');
       bulkSeasons = new Set(); bulkMeals = new Set(); $('bulk-category').value = '';
       render();
     });
-    $('bulk-validate').addEventListener('click', () => {
-      const n = validate([...selected]);
+    $('bulk-validate').addEventListener('click', async () => {
+      const n = await validate([...selected]);
       if (n) notify('ok', plural(n, 'recette') + ' ajoutée' + (n > 1 ? 's' : '') + ' à ta base.');
       moveOn(0);
       render();
     });
-    $('bulk-reject').addEventListener('click', () => {
+    $('bulk-reject').addEventListener('click', async () => {
       const ids = [...selected];
       if (!confirm('Rejeter ' + plural(ids.length, 'recette') + ' ? Elles ne seront pas ajoutées à ta base.')) return;
-      reject(ids);
+      await reject(ids);
       notify('ok', plural(ids.length, 'recette') + ' rejetée' + (ids.length > 1 ? 's' : '') + '.');
       moveOn(0);
       render();
     });
-    $('validate-ready').addEventListener('click', () => {
-      const n = validate(pending.filter(isReady).map(p => p.id));
+    $('validate-ready').addEventListener('click', async () => {
+      const n = await validate(pending.filter(isReady).map(p => p.id));
       if (n) notify('ok', plural(n, 'recette') + ' ajoutée' + (n > 1 ? 's' : '') + ' à ta base. ');
       moveOn(0);
       render();
@@ -337,7 +369,7 @@
       const p = pending.find(x => x.id === currentId);
       if (!p) { box.replaceChildren(el('div', { className: 'empty', textContent: 'Choisis une recette dans la liste.' })); return; }
       const r = p.recipe;
-      const touch = () => { save(); renderSide(); };
+      const touch = () => { save([p]); renderSide(); };
 
       // Origine : photo, lien ou fichier
       const originText = [el('b', { textContent: ORIGINS[p.origin] + ' · ' + sourceLabel(p) + (p.collection ? ' · collection « ' + p.collection + ' »' : '') })];
@@ -353,7 +385,7 @@
         });
         originText.push(el('div', {}, [fetchBtn]));
       }
-      const photo = p.hasImage ? Cuisine.fillImage(el('img', { alt: 'Photo importée' }), Cuisine.pendingImageKey(p.id)) : el('span');
+      const photo = p.hasImage ? Cuisine.fillImage(el('img', { alt: 'Photo importée' }), 'attente', p.id) : el('span');
       photo.addEventListener('click', () => { $('zoom-img').src = photo.src; $('zoom').showModal(); });
       const origin = el('div', { className: 'origin' }, [photo, el('div', { className: 'text' }, originText)]);
       if (!p.hasImage) origin.style.gridTemplateColumns = '1fr';
@@ -415,18 +447,19 @@
         validateBtn.disabled = missing.length > 0;
         why.textContent = missing.length ? 'Il manque : ' + missing.join(', ') + '.' : 'Tout est prêt.';
       };
-      validateBtn.addEventListener('click', () => {
+      validateBtn.addEventListener('click', async () => {
         const index = visible().findIndex(x => x.id === p.id);
         const title = r.title;
-        if (!validate([p.id])) return;
+        validateBtn.disabled = true;
+        if (!await validate([p.id])) { validateBtn.disabled = false; return; }
         notify('ok', '« ' + title + ' » est ajoutée à ta base.');
         moveOn(index);
         render();
       });
       const rejectBtn = el('button', { type: 'button', className: 'btn danger', textContent: 'Rejeter' });
-      rejectBtn.addEventListener('click', () => {
+      rejectBtn.addEventListener('click', async () => {
         const index = visible().findIndex(x => x.id === p.id);
-        reject([p.id]);
+        await reject([p.id]);
         notify('ok', 'Recette rejetée.');
         moveOn(index);
         render();
@@ -471,8 +504,9 @@
     Cuisine.serverAvailable().then(ok => { server = ok; if (pending.length) render(); });
 
     async function fetchContent(ids) {
+      await flush();
       const ok = await Cuisine.fillPendingMany(ids, (done, total) => notify('ok', 'Récupération en cours : ' + done + ' / ' + total + '…'));
-      pending = Cuisine.getPending();
+      pending = await Cuisine.store.listPending();
       notify(ok ? 'ok' : 'warn', ok
         ? plural(ok, 'recette') + ' complétée' + (ok > 1 ? 's' : '') + ' depuis ' + (ok > 1 ? 'leurs liens' : 'son lien') + '. Vérifie le contenu, puis choisis la saison et le repas.'
         : 'Aucun contenu n\'a pu être récupéré. Complète les recettes à la main.');
@@ -510,7 +544,7 @@
 
     // Exemples pour découvrir la page (marqués comme tels).
     $('samples').addEventListener('click', async () => {
-      await Cuisine.addPending([
+      await Cuisine.store.addPending([
         { origin: 'fichier', platform: 'texte', fileName: 'velouté-potiron.txt', note: 'Exemple · texte lu automatiquement.',
           recipe: { title: 'Velouté de potiron', category: 'Entrée', servings: '4', prep: '15', cook: '30',
             ingredients: ['1 kg de potiron', '1 oignon', '50 cl de bouillon de légumes', '20 cl de crème liquide'],
@@ -520,12 +554,25 @@
         { origin: 'compte', platform: 'instagram', collection: 'Recettes à tester', note: 'Exemple · publication Instagram enregistrée.',
           recipe: { source: 'https://www.instagram.com/p/EXEMPLE123/', sourceAuthor: '@exemple.cuisine' } }
       ]);
-      pending = Cuisine.getPending();
+      pending = await Cuisine.store.listPending();
       currentId = pending[0].id;
       render();
     });
 
-    render();
+    // Démarrage : recettes à valider et recettes du carnet courant.
+    async function load() {
+      try {
+        await Cuisine.store.ready();
+        [pending, recipesCache] = await Promise.all([Cuisine.store.listPending(), Cuisine.store.listRecipes()]);
+        currentId = pending[0]?.id || null;
+        render();
+      } catch (err) {
+        $('empty').hidden = true;
+        Cuisine.showError($('notice'), err, load);
+      }
+    }
+    window.addEventListener('beforeunload', () => { if (dirty.size) flush(); });
+    load();
   </script>
 </body>
 </html>
