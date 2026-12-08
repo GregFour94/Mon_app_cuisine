@@ -1,26 +1,38 @@
 // Point d'entrée du Worker Cloudflare (voir wrangler.jsonc).
 // Les pages du site (HTML, CSS, JS) sont servies directement comme fichiers statiques ;
-// seules les adresses /api/… arrivent ici.
+// seules les adresses /api/… arrivent ici, et toutes exigent une personne connectée.
 import * as extraire from './extraire.js';
 import * as image from './image.js';
 import * as lecturePhoto from './lecture-photo.js';
+import { identify } from './auth.js';
+import { json, HttpError, route } from './http.js';
 
-const routes = {
-  '/api/extraire': { GET: extraire.onRequestGet, POST: extraire.onRequestPost },
-  '/api/image': { GET: image.onRequestGet },
-  '/api/lire-photo': { GET: lecturePhoto.onRequestGet, POST: lecturePhoto.onRequestPost }
-};
+export const routes = [
+  ['GET', '/api/extraire', extraire.onRequestGet],
+  ['POST', '/api/extraire', extraire.onRequestPost],
+  ['GET', '/api/image', image.onRequestGet],
+  ['GET', '/api/lire-photo', lecturePhoto.onRequestGet],
+  ['POST', '/api/lire-photo', lecturePhoto.onRequestPost]
+];
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    const route = routes[pathname];
-    if (route) {
-      const handler = route[request.method];
-      if (!handler) return new Response('Méthode non autorisée.', { status: 405, headers: { Allow: Object.keys(route).join(', ') } });
-      return handler({ request, env });
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    const who = await identify(request, env);
+    if (!who) return json({ error: 'Connexion requise.' }, 401);
+
+    const found = route(routes, request);
+    if (!found) return json({ error: 'Adresse inconnue.' }, 404);
+    if (!found.handler) {
+      return new Response('Méthode non autorisée.', { status: 405, headers: { Allow: found.allowed.join(', ') } });
     }
-    if (pathname.startsWith('/api/')) return new Response('Adresse inconnue.', { status: 404 });
-    return env.ASSETS.fetch(request);
+    try {
+      return await found.handler({ request, env, params: found.params, email: who.email });
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
+      throw e;
+    }
   }
 };
