@@ -289,3 +289,26 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Sélecteur du carnet courant (barre de navigation) */
+.carnet-switch {
+  flex: none;
+  display: flex; align-items: center; gap: 6px;
+  margin-right: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface);
+}
+.carnet-switch .carnet-icon { font-size: 0.95rem; }
+.carnet-switch select {
+  width: auto; max-width: 180px;
+  border: none; background: transparent;
+  padding: 6px 4px; font-weight: 600; font-size: 0.9rem;
+  cursor: pointer;
+}
+.carnet-switch select:focus { box-shadow: none; }
+.carnet-switch .carnet-invites {
+  font-size: 0.75rem; font-weight: 600; text-decoration: none;
+  background: var(--accent); color: var(--on-accent);
+  padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+}

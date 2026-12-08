@@ -73,10 +73,10 @@ export async function validate({ request, env, user, params }) {
 }
 
 // GET|PUT|DELETE /api/carnets/:id/photos/attente/:pid
-export async function getPhoto({ env, user, params }) {
+export async function getPhoto({ request, env, user, params }) {
   await requireMember(env, user.id, params.id);
   await getItem(env, params.id, params.pid);
-  return photoResponse(env, photoKey(params.id, 'attente', params.pid));
+  return photoResponse(env, photoKey(params.id, 'attente', params.pid), request);
 }
 
 export async function putPhoto({ request, env, user, params }) {

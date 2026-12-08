@@ -71,7 +71,7 @@ test('photo : déposer, lire, supprimer ; supprimer la recette efface la photo',
   const get = await api('a@x.fr', 'GET', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`);
   assert.equal(get.status, 200);
   assert.equal(get.headers.get('content-type'), 'image/jpeg');
-  assert.match(get.headers.get('cache-control'), /private/);
+  assert.match(get.headers.get('cache-control'), /private/);  // revérifiée à chaque affichage
   assert.deepEqual([...get.data], [...img]);
   const del = await api('a@x.fr', 'DELETE', `/api/carnets/${carnet.id}/recettes/${r.id}`);
   assert.equal(del.status, 200);
@@ -100,4 +100,19 @@ test('recette sans nom → 400', async () => {
   const res = await api('a@x.fr', 'POST', `/api/carnets/${carnet.id}/recettes`, recette('   '));
   assert.equal(res.status, 400);
   assert.deepEqual(res.data, { error: 'Donne un nom à la recette.' });
+});
+
+test('photo : empreinte (ETag) et réponse 304 si elle n\'a pas changé', async () => {
+  const r = (await api('a@x.fr', 'POST', `/api/carnets/${carnet.id}/recettes`, recette('Flan'))).data;
+  await api('a@x.fr', 'PUT', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`, new Uint8Array([1, 2, 3]));
+  const first = await api('a@x.fr', 'GET', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`);
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  assert.equal(first.headers.get('cache-control'), 'private, no-cache');
+  const same = await call(worker, t.env, 'GET', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`, { user: 'a@x.fr', headers: { 'if-none-match': etag } });
+  assert.equal(same.status, 304);
+  await api('a@x.fr', 'PUT', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`, new Uint8Array([7, 7]));
+  const changed = await call(worker, t.env, 'GET', `/api/carnets/${carnet.id}/photos/recettes/${r.id}`, { user: 'a@x.fr', headers: { 'if-none-match': etag } });
+  assert.equal(changed.status, 200);
+  assert.deepEqual([...changed.data], [7, 7]);
 });

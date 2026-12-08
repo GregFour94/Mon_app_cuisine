@@ -88,10 +88,10 @@ async function setImage(env, carnetId, id, value) {
 }
 
 // GET /api/carnets/:id/photos/recettes/:rid
-export async function getPhoto({ env, user, params }) {
+export async function getPhoto({ request, env, user, params }) {
   await requireMember(env, user.id, params.id);
   await getRecipe(env, params.id, params.rid);
-  return photoResponse(env, photoKey(params.id, 'recettes', params.rid));
+  return photoResponse(env, photoKey(params.id, 'recettes', params.rid), request);
 }
 
 // PUT /api/carnets/:id/photos/recettes/:rid (corps : JPEG)
