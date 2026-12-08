@@ -6,6 +6,7 @@ import * as image from './image.js';
 import * as lecturePhoto from './lecture-photo.js';
 import { identify } from './auth.js';
 import * as carnets from './carnets.js';
+import * as recettes from './recettes.js';
 import { json, HttpError, route } from './http.js';
 
 export const routes = [
@@ -20,7 +21,14 @@ export const routes = [
   ['DELETE', '/api/carnets/:id/membres/moi', carnets.leaveCarnet],
   ['POST', '/api/carnets/:id/invitations', carnets.invite],
   ['POST', '/api/invitations/:id/accepter', carnets.acceptInvitation],
-  ['POST', '/api/invitations/:id/refuser', carnets.refuseInvitation]
+  ['POST', '/api/invitations/:id/refuser', carnets.refuseInvitation],
+  ['GET', '/api/carnets/:id/recettes', recettes.list],
+  ['POST', '/api/carnets/:id/recettes', recettes.create],
+  ['PUT', '/api/carnets/:id/recettes/:rid', recettes.update],
+  ['DELETE', '/api/carnets/:id/recettes/:rid', recettes.remove],
+  ['GET', '/api/carnets/:id/photos/recettes/:rid', recettes.getPhoto],
+  ['PUT', '/api/carnets/:id/photos/recettes/:rid', recettes.putPhoto],
+  ['DELETE', '/api/carnets/:id/photos/recettes/:rid', recettes.deletePhoto]
 ];
 
 export default {
