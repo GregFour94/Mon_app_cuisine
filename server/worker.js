@@ -9,6 +9,7 @@ import * as carnets from './carnets.js';
 import * as recettes from './recettes.js';
 import * as menus from './menus.js';
 import * as attente from './attente.js';
+import * as transfert from './transfert.js';
 import { json, HttpError, route } from './http.js';
 
 export const routes = [
@@ -43,7 +44,8 @@ export const routes = [
   ['POST', '/api/carnets/:id/attente/:pid/valider', attente.validate],
   ['GET', '/api/carnets/:id/photos/attente/:pid', attente.getPhoto],
   ['PUT', '/api/carnets/:id/photos/attente/:pid', attente.putPhoto],
-  ['DELETE', '/api/carnets/:id/photos/attente/:pid', attente.deletePhoto]
+  ['DELETE', '/api/carnets/:id/photos/attente/:pid', attente.deletePhoto],
+  ['POST', '/api/carnets/:id/transfert', transfert.transfer]
 ];
 
 export default {
