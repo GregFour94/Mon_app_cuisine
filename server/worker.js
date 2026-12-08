@@ -5,6 +5,7 @@ import * as extraire from './extraire.js';
 import * as image from './image.js';
 import * as lecturePhoto from './lecture-photo.js';
 import { identify } from './auth.js';
+import * as carnets from './carnets.js';
 import { json, HttpError, route } from './http.js';
 
 export const routes = [
@@ -12,7 +13,11 @@ export const routes = [
   ['POST', '/api/extraire', extraire.onRequestPost],
   ['GET', '/api/image', image.onRequestGet],
   ['GET', '/api/lire-photo', lecturePhoto.onRequestGet],
-  ['POST', '/api/lire-photo', lecturePhoto.onRequestPost]
+  ['POST', '/api/lire-photo', lecturePhoto.onRequestPost],
+  ['GET', '/api/moi', carnets.moi],
+  ['POST', '/api/carnets', carnets.createCarnet],
+  ['PATCH', '/api/carnets/:id', carnets.renameCarnet],
+  ['DELETE', '/api/carnets/:id/membres/moi', carnets.leaveCarnet]
 ];
 
 export default {
@@ -29,7 +34,8 @@ export default {
       return new Response('Méthode non autorisée.', { status: 405, headers: { Allow: found.allowed.join(', ') } });
     }
     try {
-      return await found.handler({ request, env, params: found.params, email: who.email });
+      const user = await carnets.ensureUser(env, who.email);
+      return await found.handler({ request, env, params: found.params, email: who.email, user });
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
       throw e;
