@@ -107,3 +107,48 @@ export async function leaveCarnet({ env, user, params }) {
   await deletePhotos(env, params.id);
   return json({ deleted: true });
 }
+
+// ---- Invitations ----
+// L'invitation est liée à une adresse e-mail : la personne la voit à sa prochaine visite (GET /api/moi).
+// Elle doit aussi être autorisée dans Cloudflare Access pour pouvoir se connecter.
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// POST /api/carnets/:id/invitations {email}
+export async function invite({ request, env, user, params }) {
+  await requireMember(env, user.id, params.id);
+  const email = String((await readJson(request)).email ?? '').trim().toLowerCase();
+  if (!EMAIL.test(email)) throw new HttpError(400, 'Adresse e-mail invalide.');
+  const member = await env.DB.prepare(
+    'SELECT 1 AS ok FROM carnet_members m JOIN users u ON u.id = m.user_id WHERE m.carnet_id = ? AND u.email = ?'
+  ).bind(params.id, email).first();
+  if (member) throw new HttpError(409, 'Cette personne fait déjà partie du carnet.');
+  await env.DB.prepare(
+    'INSERT OR IGNORE INTO invitations (id, carnet_id, email, invited_by, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).bind(crypto.randomUUID(), params.id, email, user.id, now()).run();
+  const inv = await env.DB.prepare('SELECT id, email FROM invitations WHERE carnet_id = ? AND email = ?').bind(params.id, email).first();
+  return json(inv);
+}
+
+async function ownInvitation(env, user, id) {
+  const inv = await env.DB.prepare('SELECT id, carnet_id FROM invitations WHERE id = ? AND email = ?').bind(id, user.email).first();
+  if (!inv) throw new HttpError(404, 'Invitation introuvable.');
+  return inv;
+}
+
+// POST /api/invitations/:id/accepter
+export async function acceptInvitation({ env, user, params }) {
+  const inv = await ownInvitation(env, user, params.id);
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO carnet_members (carnet_id, user_id, joined_at) VALUES (?, ?, ?)').bind(inv.carnet_id, user.id, now()),
+    env.DB.prepare('DELETE FROM invitations WHERE id = ?').bind(inv.id)
+  ]);
+  return json(await carnetView(env, inv.carnet_id));
+}
+
+// POST /api/invitations/:id/refuser
+export async function refuseInvitation({ env, user, params }) {
+  const inv = await ownInvitation(env, user, params.id);
+  await env.DB.prepare('DELETE FROM invitations WHERE id = ?').bind(inv.id).run();
+  return json({ ok: true });
+}

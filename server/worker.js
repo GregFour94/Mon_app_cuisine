@@ -17,7 +17,10 @@ export const routes = [
   ['GET', '/api/moi', carnets.moi],
   ['POST', '/api/carnets', carnets.createCarnet],
   ['PATCH', '/api/carnets/:id', carnets.renameCarnet],
-  ['DELETE', '/api/carnets/:id/membres/moi', carnets.leaveCarnet]
+  ['DELETE', '/api/carnets/:id/membres/moi', carnets.leaveCarnet],
+  ['POST', '/api/carnets/:id/invitations', carnets.invite],
+  ['POST', '/api/invitations/:id/accepter', carnets.acceptInvitation],
+  ['POST', '/api/invitations/:id/refuser', carnets.refuseInvitation]
 ];
 
 export default {
