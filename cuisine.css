@@ -312,3 +312,8 @@ footer {
   background: var(--accent); color: var(--on-accent);
   padding: 2px 8px; border-radius: 999px; white-space: nowrap;
 }
+
+/* Bandeau de transfert des anciennes données du navigateur */
+#legacy-banner { margin-top: 20px; }
+.legacy-panel { display: grid; gap: 12px; border-color: var(--accent); }
+.legacy-panel h2 { margin: 0; font-size: 1.15rem; }

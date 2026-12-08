@@ -789,6 +789,15 @@ const Cuisine = (() => {
         }
         return loading;
       },
+      // Relit la personne et ses carnets (après une création, une invitation acceptée…) et met le sélecteur à jour.
+      async refresh() {
+        me = await api('GET', 'moi');
+        if (!me.carnets.some(c => c.id === carnetId)) this.setCarnet((me.carnets[0] || {}).id || null);
+        const old = document.querySelector('.carnet-switch');
+        if (old) old.remove();
+        mountCarnetSwitcher();
+        return me;
+      },
       me: () => me,
       carnet: () => (me ? me.carnets.find(c => c.id === carnetId) || null : null),
       setCarnet(id) {
@@ -916,10 +925,72 @@ const Cuisine = (() => {
     }
   };
 
+  // Bandeau proposant d'envoyer dans le carnet courant les données que ce navigateur gardait
+  // avant le passage au serveur. Il ne propose d'effacer ces données qu'après un transfert réussi.
+  function mountLegacyBanner() {
+    if (!legacy.has() || document.getElementById('legacy-banner')) return;
+    const carnet = store.carnet();
+    if (!carnet) return;
+    const d = legacy.read();
+    const what = [plural(d.recettes.length, 'recette'), plural(d.historique.length, 'menu'),
+      d.attente.length ? plural(d.attente.length, 'recette') + ' à valider' : ''].filter(Boolean).join(', ');
+    const status = el('div');
+    const transferBtn = el('button', { type: 'button', className: 'btn primary legacy-transfer', textContent: 'Transférer dans « ' + carnet.name + ' »' });
+    const clearBtn = el('button', { type: 'button', className: 'btn legacy-clear', textContent: 'Effacer les données de ce navigateur', hidden: true });
+    const banner = el('section', { id: 'legacy-banner', className: 'container' }, [el('div', { className: 'panel legacy-panel' }, [
+      el('h2', { textContent: 'Tes recettes enregistrées dans ce navigateur' }),
+      el('p', { textContent: 'Ce navigateur garde encore des données d\'avant le passage aux carnets (' + what + '). Transfère-les dans le carnet « ' + carnet.name + ' » pour les retrouver partout. Tu peux relancer le transfert sans créer de doublons.' }),
+      status,
+      el('div', { className: 'actions', style: 'justify-content: flex-start;' }, [transferBtn, clearBtn])
+    ])]);
+    transferBtn.addEventListener('click', async () => {
+      transferBtn.disabled = true;
+      status.replaceChildren(el('p', { className: 'meta', textContent: 'Transfert en cours…' }));
+      try {
+        const data = legacy.read();
+        const photos = {};
+        for (const r of data.recettes) {
+          photos[r.id] = r.image ? await legacy.photo(r.id) : null;
+          r.image = Boolean(photos[r.id]);
+        }
+        for (const p of data.attente) {
+          photos['attente:' + p.id] = p.hasImage ? await legacy.photo('attente:' + p.id) : null;
+          p.hasImage = Boolean(photos['attente:' + p.id]);
+        }
+        const result = await store.transfer(data);
+        let missing = 0;
+        for (const r of data.recettes.filter(x => x.image)) {
+          try { await store.putPhoto('recettes', result.ids[r.id] || r.id, photos[r.id]); } catch (e) { missing++; }
+        }
+        for (const p of data.attente.filter(x => x.hasImage)) {
+          try { await store.putPhoto('attente', result.ids[p.id] || p.id, photos['attente:' + p.id]); } catch (e) { missing++; }
+        }
+        status.replaceChildren(el('p', { className: 'notice ok', textContent:
+          plural(result.recettes, 'recette') + ', ' + plural(result.menus, 'menu') + ' transférés' +
+          (result.attente ? ', ' + plural(result.attente, 'recette') + ' à valider' : '') + ' dans « ' + carnet.name + ' ».' +
+          (missing ? ' ' + plural(missing, 'photo') + ' n\'a pas pu être envoyée.' : '') }));
+        clearBtn.hidden = false;
+      } catch (e) {
+        showError(status, e);
+      } finally {
+        transferBtn.disabled = false;
+      }
+    });
+    clearBtn.addEventListener('click', async () => {
+      await legacy.clear();
+      banner.remove();
+    });
+    const anchor = document.querySelector('main') || document.querySelector('nav.pages');
+    if (anchor && anchor.tagName === 'MAIN') anchor.before(banner);
+    else if (anchor) anchor.after(banner);
+  }
+
   // Sur les pages qui ont la barre de navigation, le carnet est chargé (et le sélecteur affiché) d'office ;
   // les pages qui ont besoin des données attendent le même chargement avec Cuisine.store.ready().
   if (typeof document !== 'undefined' && location.protocol.startsWith('http')) {
-    const start = () => { if (document.querySelector('nav.pages')) store.ready().catch(() => null); };
+    const start = () => {
+      if (document.querySelector('nav.pages')) store.ready().then(mountLegacyBanner).catch(() => null);
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
   }

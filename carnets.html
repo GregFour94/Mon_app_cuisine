@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mes carnets – Mon App Cuisine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="cuisine.css">
+  <style>
+    .carnets { display: grid; gap: 16px; }
+    .carnet { display: grid; gap: 14px; }
+    .carnet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .carnet-head h3 { margin: 0; font-size: 1.2rem; }
+    .carnet-head .tag { margin-right: auto; }
+    .members { display: flex; flex-wrap: wrap; gap: 6px; }
+    .inline-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .inline-form input { flex: 1 1 220px; width: auto; }
+    .leave-box { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-text); }
+    .invitations { display: grid; gap: 10px; }
+    .invitation { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .invitation p { margin: 0; margin-right: auto; }
+  </style>
+</head>
+<body>
+  <nav class="pages" aria-label="Pages cuisine">
+    <div class="container">
+      <a href="index.html" class="logo">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><path d="M6 17h12"/></svg>
+        </span>
+        Mon App Cuisine
+      </a>
+      <a href="recettes.html">Enregistrer</a>
+      <a href="importer.html">Importer</a>
+      <a href="validation.html">À valider</a>
+      <a href="menus.html">Menus de la semaine</a>
+      <a href="catalogue.html">Toutes mes recettes</a>
+      <a href="historique.html">Historique</a>
+      <a href="carnets.html" aria-current="page">Carnets</a>
+    </div>
+  </nav>
+
+  <header class="container">
+    <h1>Mes <span>carnets</span></h1>
+    <p>Un carnet rassemble des recettes, des menus et leur historique. Partage-le avec un proche pour préparer les menus ensemble.</p>
+  </header>
+
+  <main class="container">
+    <div id="notice" hidden></div>
+
+    <section id="invitations-section" hidden>
+      <h2>Invitations reçues</h2>
+      <div class="invitations" id="invitations"></div>
+    </section>
+
+    <section>
+      <h2>Mes carnets</h2>
+      <div class="carnets" id="carnets"><p class="meta">Chargement des carnets…</p></div>
+    </section>
+
+    <section>
+      <h2>Nouveau carnet</h2>
+      <div class="panel">
+        <form class="inline-form" id="new-form">
+          <input id="new-name" maxlength="60" placeholder="Ex. Maison, Parents, Essais" aria-label="Nom du nouveau carnet">
+          <button type="submit" class="btn primary" id="new-create">Créer le carnet</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">© Mon App Cuisine · Fait avec soin, et un peu de beurre.</div>
+  </footer>
+
+  <script src="cuisine.js"></script>
+  <script>
+    const { el, plural } = Cuisine;
+    const $ = id => document.getElementById(id);
+    const notice = $('notice');
+
+    function say(kind, text) {
+      notice.replaceChildren(el('p', { className: 'notice ' + kind, textContent: text }));
+      notice.hidden = false;
+    }
+
+    // Lance une action sur le serveur, puis relit les carnets et redessine la page.
+    async function act(button, action, done) {
+      if (button) button.disabled = true;
+      try {
+        const result = await action();
+        await Cuisine.store.refresh();
+        render();
+        if (done) done(result);
+      } catch (err) {
+        Cuisine.showError(notice, err);
+        if (button) button.disabled = false;
+      }
+    }
+
+    function invitationRow(inv) {
+      const accept = el('button', { type: 'button', className: 'btn small primary accept', textContent: 'Rejoindre' });
+      const refuse = el('button', { type: 'button', className: 'btn small refuse', textContent: 'Refuser' });
+      accept.addEventListener('click', () => act(accept, () => Cuisine.store.acceptInvitation(inv.id),
+        () => say('ok', 'Tu as rejoint le carnet « ' + inv.carnet.name + ' ». Choisis-le dans le sélecteur en haut de page.')));
+      refuse.addEventListener('click', () => act(refuse, () => Cuisine.store.refuseInvitation(inv.id)));
+      return el('div', { className: 'panel invitation' }, [
+        el('p', {}, [el('b', { textContent: inv.invitedBy }), ' t\'invite à rejoindre le carnet « ', el('b', { textContent: inv.carnet.name }), ' ».']),
+        accept, refuse
+      ]);
+    }
+
+    function carnetCard(c, me) {
+      const current = Cuisine.store.carnet();
+      const head = el('div', { className: 'carnet-head' }, [
+        el('h3', { textContent: c.name }),
+        el('span', { className: 'tag', textContent: current && current.id === c.id ? 'Carnet affiché' : plural(c.members.length, 'membre') })
+      ]);
+      const card = el('article', { className: 'panel carnet' }, [head]);
+
+      // Renommer
+      const renameBtn = el('button', { type: 'button', className: 'btn small rename', textContent: 'Renommer' });
+      const renameBox = el('div');
+      renameBtn.addEventListener('click', () => {
+        const input = el('input', { className: 'rename-input', value: c.name, maxLength: 60, ariaLabel: 'Nouveau nom' });
+        const save = el('button', { type: 'button', className: 'btn small primary rename-save', textContent: 'Enregistrer' });
+        const cancel = el('button', { type: 'button', className: 'btn small', textContent: 'Annuler', onclick: () => renameBox.replaceChildren() });
+        save.addEventListener('click', () => act(save, () => Cuisine.store.renameCarnet(c.id, input.value)));
+        renameBox.replaceChildren(el('div', { className: 'inline-form' }, [input, save, cancel]));
+        input.focus();
+      });
+      head.append(renameBtn);
+      card.append(renameBox);
+
+      // Membres
+      card.append(el('div', { className: 'members' }, c.members.map(m => el('span', { className: 'tag', textContent: m === me.email ? m + ' (toi)' : m }))));
+
+      // Inviter
+      const email = el('input', { className: 'invite-email', type: 'email', placeholder: 'Adresse e-mail d\'un proche', ariaLabel: 'Adresse e-mail à inviter' });
+      const send = el('button', { type: 'button', className: 'btn small invite-send', textContent: 'Inviter' });
+      const inviteStatus = el('div');
+      send.addEventListener('click', async () => {
+        send.disabled = true;
+        try {
+          const inv = await Cuisine.store.invite(c.id, email.value);
+          email.value = '';
+          inviteStatus.replaceChildren(el('p', { className: 'notice ok', textContent:
+            'Invitation envoyée à ' + inv.email + '. Elle la verra à sa prochaine visite. Cette personne doit aussi être autorisée dans Cloudflare Access pour se connecter.' }));
+        } catch (err) {
+          Cuisine.showError(inviteStatus, err);
+        } finally {
+          send.disabled = false;
+        }
+      });
+      card.append(el('div', { className: 'inline-form' }, [email, send]), inviteStatus);
+
+      // Quitter (avec confirmation dans la page)
+      const leave = el('button', { type: 'button', className: 'btn small danger leave', textContent: 'Quitter ce carnet' });
+      const leaveBox = el('div');
+      leave.addEventListener('click', () => {
+        const alone = c.members.length === 1;
+        const confirmBtn = el('button', { type: 'button', className: 'btn small danger leave-confirm', textContent: alone ? 'Supprimer le carnet' : 'Quitter le carnet' });
+        const cancel = el('button', { type: 'button', className: 'btn small', textContent: 'Annuler', onclick: () => leaveBox.replaceChildren() });
+        confirmBtn.addEventListener('click', () => act(confirmBtn, () => Cuisine.store.leaveCarnet(c.id),
+          r => say('ok', r.deleted ? 'Le carnet « ' + c.name + ' » a été supprimé.' : 'Tu as quitté le carnet « ' + c.name + ' ».')));
+        leaveBox.replaceChildren(el('div', { className: 'leave-box' }, [
+          el('p', { className: 'leave-warning', textContent: alone
+            ? 'Tu es le seul membre : le carnet sera supprimé, avec ses recettes, ses menus et ses photos. Pense à l\'exporter avant si tu veux en garder une copie.'
+            : 'Tu ne verras plus ce carnet. Les autres membres le gardent avec toutes ses recettes.' }),
+          el('div', { className: 'actions', style: 'justify-content: flex-start;' }, [confirmBtn, cancel])
+        ]));
+      });
+      if (me.carnets.length > 1 || c.members.length > 1) card.append(el('div', {}, [leave]), leaveBox);
+      return card;
+    }
+
+    function render() {
+      const me = Cuisine.store.me();
+      $('invitations-section').hidden = !me.invitations.length;
+      $('invitations').replaceChildren(...me.invitations.map(invitationRow));
+      $('carnets').replaceChildren(...me.carnets.map(c => carnetCard(c, me)));
+    }
+
+    $('new-form').addEventListener('submit', e => {
+      e.preventDefault();
+      act($('new-create'), () => Cuisine.store.createCarnet($('new-name').value), carnet => {
+        $('new-name').value = '';
+        $('new-create').disabled = false;
+        say('ok', 'Le carnet « ' + carnet.name + ' » est créé. Choisis-le dans le sélecteur en haut de page pour y ranger des recettes.');
+      });
+    });
+
+    (async () => {
+      try {
+        await Cuisine.store.ready();
+        render();
+      } catch (err) {
+        Cuisine.showError($('carnets'), err, () => location.reload());
+      }
+    })();
+  </script>
+</body>
+</html>
