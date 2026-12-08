@@ -158,6 +158,25 @@
     const form = $('params');
     const f = form.elements;
     let draft = null; // { weekStart, season, categories, items: [{ meal, recipeId, servings }] }
+    // Données du carnet courant, chargées au démarrage. Le brouillon est partagé par les membres du carnet :
+    // draftVersion est la version lue, pour ne pas écraser sans prévenir celui d'un autre membre.
+    let allRecipes = [];
+    let allHistory = [];
+    let draftVersion = 0;
+
+    // Enregistre le brouillon (ou l'efface si draft est vide) dans le carnet.
+    async function persistDraft() {
+      try {
+        const saved = await Cuisine.store.saveDraft(draft, draftVersion);
+        draftVersion = saved.version;
+      } catch (err) {
+        if (err instanceof Cuisine.ConflictError) {
+          showNotice('warn', err.message + ' ', el('button', { type: 'button', className: 'btn small', textContent: 'Voir sa version', onclick: () => location.reload() }));
+        } else {
+          showNotice('warn', 'Le menu n\'a pas pu être enregistré : ' + err.message);
+        }
+      }
+    }
 
     // --- Paramètres ---
     Cuisine.SEASONS.forEach(s => f.season.append(el('option', { value: s, textContent: s })));
@@ -190,12 +209,12 @@
     }
 
     function poolFor(season, categories, meal) {
-      return Cuisine.getRecipes().filter(r => categories.includes(r.category) && Cuisine.fitsSeason(r, season)
+      return allRecipes.filter(r => categories.includes(r.category) && Cuisine.fitsSeason(r, season)
         && (!meal || Cuisine.fitsMeal(r, meal)));
     }
 
     function updateAvailable() {
-      const recipes = Cuisine.getRecipes();
+      const recipes = allRecipes;
       const p = $('available');
       Object.keys(mealToggles).forEach(meal => {
         const n = poolFor(f.season.value, selectedCategories(), meal).length;
@@ -225,7 +244,7 @@
 
     // Recettes des deux derniers menus validés : on les propose en dernier pour varier.
     function recentIds() {
-      const last = Cuisine.getHistory().sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart))).slice(0, 2);
+      const last = allHistory.slice().sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart))).slice(0, 2);
       return new Set(last.flatMap(m => m.items.map(it => it.recipeId)));
     }
 
@@ -259,7 +278,7 @@
         }
       });
       draft = { weekStart: f.week.value, season, categories, meals, items };
-      Cuisine.saveDraft(draft);
+      persistDraft();
       render();
     }
 
@@ -274,7 +293,7 @@
         return;
       }
       draft.items[index].recipeId = candidates[0].id;
-      Cuisine.saveDraft(draft);
+      persistDraft();
       render();
     }
 
@@ -287,7 +306,7 @@
       $('result-panel').hidden = !draft;
       if (!draft) return;
       $('result-section').hidden = false;
-      const recipes = new Map(Cuisine.getRecipes().map(r => [r.id, r]));
+      const recipes = new Map(allRecipes.map(r => [r.id, r]));
       // Une recette supprimée entre-temps disparaît du brouillon.
       draft.items = draft.items.filter(it => recipes.has(it.recipeId));
       const week = Cuisine.parseIsoDate(draft.weekStart);
@@ -321,7 +340,7 @@
           serv.addEventListener('change', () => {
             it.servings = Math.max(1, Number(serv.value) || 1);
             serv.value = it.servings;
-            Cuisine.saveDraft(draft);
+            persistDraft();
             renderTotals();
           });
           const change = el('button', { className: 'btn small', type: 'button', textContent: '↻ Changer' });
@@ -346,27 +365,32 @@
         : '';
     }
 
-    // --- Validation : le menu part dans l'historique ---
-    $('validate').addEventListener('click', () => {
+    // --- Validation : le menu part dans l'historique du carnet ---
+    $('validate').addEventListener('click', async () => {
       if (!draft || !draft.items.length) return;
-      const recipes = new Map(Cuisine.getRecipes().map(r => [r.id, r]));
-      let history = Cuisine.getHistory();
-      const existing = history.find(m => m.weekStart === draft.weekStart);
+      const recipes = new Map(allRecipes.map(r => [r.id, r]));
+      const existing = allHistory.find(m => m.weekStart === draft.weekStart);
       if (existing && !confirm('Un menu est déjà validé pour cette semaine. Le remplacer par celui-ci ?')) return;
-      history = history.filter(m => m.weekStart !== draft.weekStart);
-      history.push({
-        id: Cuisine.newId(),
-        weekStart: draft.weekStart,
-        season: draft.season,
-        validatedAt: new Date().toISOString(),
-        items: draft.items.map(it => ({ meal: it.meal, recipeId: it.recipeId, title: recipes.get(it.recipeId).title, servings: it.servings }))
-      });
-      if (!Cuisine.saveHistory(history)) return;
-      Cuisine.saveDraft(null);
-      draft = null;
-      render();
-      $('result-title').textContent = 'Menu validé';
-      showNotice('ok', 'Menu validé ! ', el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
+      $('validate').disabled = true;
+      try {
+        const menu = await Cuisine.store.saveMenu({
+          id: Cuisine.newId(),
+          weekStart: draft.weekStart,
+          season: draft.season,
+          validatedAt: new Date().toISOString(),
+          items: draft.items.map(it => ({ meal: it.meal, recipeId: it.recipeId, title: recipes.get(it.recipeId).title, servings: it.servings }))
+        });
+        allHistory = allHistory.filter(m => m.weekStart !== menu.weekStart).concat(menu);
+        draft = null;
+        await persistDraft();
+        render();
+        $('result-title').textContent = 'Menu validé';
+        showNotice('ok', 'Menu validé ! ', el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
+      } catch (err) {
+        showNotice('warn', 'Le menu n\'a pas pu être validé : ' + err.message);
+      } finally {
+        $('validate').disabled = !draft || !draft.items.length;
+      }
       $('result-section').scrollIntoView({ behavior: 'smooth' });
     });
 
@@ -378,18 +402,34 @@
     $('regenerate').addEventListener('click', generate);
     $('close').addEventListener('click', () => $('view').close());
 
-    // Reprendre le brouillon en cours s'il y en a un.
-    const saved = Cuisine.getDraft();
-    if (saved && Array.isArray(saved.items) && saved.weekStart) {
-      draft = saved;
-      f.week.value = draft.weekStart;
-      f.season.value = draft.season;
-      catBoxes.forEach(b => { b.checked = (draft.categories || []).includes(b.value); });
-      if (Array.isArray(draft.meals)) Object.entries(mealToggles).forEach(([m, box]) => { box.checked = draft.meals.includes(m); });
-      render();
-    }
-    syncMealFields();
-    updateAvailable();
+    // Démarrage : recettes, historique et brouillon du carnet courant.
+    (async () => {
+      const button = form.querySelector('button[type=submit]');
+      button.disabled = true;
+      try {
+        await Cuisine.store.ready();
+        const [recipes, history, saved] = await Promise.all([
+          Cuisine.store.listRecipes(), Cuisine.store.listMenus(), Cuisine.store.getDraft()
+        ]);
+        allRecipes = recipes;
+        allHistory = history;
+        draftVersion = saved.version;
+        // Reprendre le brouillon en cours s'il y en a un.
+        if (saved.data && Array.isArray(saved.data.items) && saved.data.weekStart) {
+          draft = saved.data;
+          f.week.value = draft.weekStart;
+          f.season.value = draft.season;
+          catBoxes.forEach(b => { b.checked = (draft.categories || []).includes(b.value); });
+          if (Array.isArray(draft.meals)) Object.entries(mealToggles).forEach(([m, box]) => { box.checked = draft.meals.includes(m); });
+          render();
+        }
+        syncMealFields();
+        updateAvailable();
+        button.disabled = false;
+      } catch (err) {
+        Cuisine.showError($('available'), err, () => location.reload());
+      }
+    })();
   </script>
 </body>
 </html>

@@ -92,15 +92,35 @@
     season.append(el('option', { value: '', textContent: 'Toutes les saisons' }));
     Cuisine.SEASONS.forEach(s => season.append(el('option', { value: s, textContent: s })));
 
+    // Recettes et menus du carnet courant, chargés depuis le serveur.
+    let recipes = [];
+    let history = [];
+    const notice = el('div', { id: 'notice', hidden: true, style: 'margin-bottom: 16px;' });
+    $('list').before(notice);
+    function say(kind, text) {
+      notice.replaceChildren(el('p', { className: 'notice ' + kind, textContent: text }));
+      notice.hidden = false;
+    }
+
+    async function load() {
+      $('list').replaceChildren(el('p', { className: 'meta', textContent: 'Chargement des recettes…' }));
+      try {
+        await Cuisine.store.ready();
+        [recipes, history] = await Promise.all([Cuisine.store.listRecipes(), Cuisine.store.listMenus()]);
+        render();
+      } catch (err) {
+        Cuisine.showError($('list'), err, load);
+      }
+    }
+
     // Nombre de fois où chaque recette a été validée dans un menu.
     function cookedCounts() {
       const counts = {};
-      Cuisine.getHistory().forEach(m => m.items.forEach(it => { counts[it.recipeId] = (counts[it.recipeId] || 0) + 1; }));
+      history.forEach(m => (m.items || []).forEach(it => { counts[it.recipeId] = (counts[it.recipeId] || 0) + 1; }));
       return counts;
     }
 
     function render() {
-      const recipes = Cuisine.getRecipes();
       const counts = cookedCounts();
       const q = normalize(search.value.trim());
       const shown = recipes
@@ -118,7 +138,7 @@
       const list = $('list');
       list.replaceChildren();
       if (!recipes.length) {
-        list.append(el('p', { className: 'empty' }, ['Ta base est vide pour l\'instant. ',
+        list.append(el('p', { className: 'empty' }, ['Ce carnet est vide pour l\'instant. ',
           el('a', { href: 'recettes.html', textContent: 'Enregistre ta première recette' }), '.']));
       } else if (!shown.length) {
         list.append(el('p', { className: 'empty', textContent: 'Aucune recette ne correspond à ta recherche.' }));
@@ -128,9 +148,9 @@
         const meta = [r.servings ? r.servings + ' pers.' : '', time ? time + ' min' : '',
           counts[r.id] ? 'cuisinée ' + counts[r.id] + ' fois' : ''].filter(Boolean).join(' · ');
         const card = el('button', { className: 'card' + (r.image ? ' with-photo' : '') }, [
-          ...(r.image ? [Cuisine.fillImage(el('img', { className: 'card-photo', alt: '', loading: 'lazy' }), r.id)] : []),
+          ...(r.image ? [Cuisine.fillImage(el('img', { className: 'card-photo', alt: '', loading: 'lazy' }), 'recettes', r.id)] : []),
           el('h3', { textContent: r.title }),
-          el('div', { className: 'meta', textContent: meta || ' ' }),
+          el('div', { className: 'meta', textContent: meta || ' ' }),
           el('div', { className: 'tags' }, [
             el('span', { className: 'tag', textContent: r.category }),
             el('span', { className: 'tag', textContent: Cuisine.seasonsLabel(r) }),
@@ -140,12 +160,13 @@
         card.addEventListener('click', () => openView(r.id));
         list.append(card);
       });
+      const carnet = Cuisine.store.carnet();
       $('count').textContent = (shown.length === recipes.length ? '' : shown.length + ' affichée' + (shown.length > 1 ? 's' : '') + ' sur ')
-        + Cuisine.plural(recipes.length, 'recette') + ' dans ta base';
+        + Cuisine.plural(recipes.length, 'recette') + ' dans le carnet « ' + (carnet ? carnet.name : '') + ' »';
     }
 
     function openView(id) {
-      const r = Cuisine.getRecipes().find(x => x.id === id);
+      const r = recipes.find(x => x.id === id);
       if (!r) return;
       viewingId = id;
       $('detail').replaceChildren(...Cuisine.recipeDetail(r));
@@ -156,27 +177,39 @@
     }
 
     $('close').addEventListener('click', () => view.close());
-    $('delete').addEventListener('click', () => {
-      const recipes = Cuisine.getRecipes();
+    $('delete').addEventListener('click', async () => {
       const r = recipes.find(x => x.id === viewingId);
       if (!r || !confirm('Supprimer la recette « ' + r.title + ' » ? Elle restera visible dans l\'historique des menus déjà validés.')) return;
-      Cuisine.saveRecipes(recipes.filter(x => x.id !== viewingId));
-      Cuisine.images.remove(viewingId);
-      view.close();
-      render();
+      try {
+        await Cuisine.store.deleteRecipe(r.id);
+        recipes = recipes.filter(x => x.id !== r.id);
+        view.close();
+        render();
+      } catch (err) {
+        view.close();
+        Cuisine.showError(notice, err);
+      }
     });
     [search, category, season, sort].forEach(c => c.addEventListener('input', render));
 
-    // Export / import : recettes + historique dans un seul fichier.
+    // Export / import : recettes + historique du carnet courant dans un seul fichier.
     // Les photos sont jointes au fichier (« photos » : identifiant de recette → image).
+    const blobToDataUrl = blob => new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
     $('export').addEventListener('click', async () => {
-      const recettes = Cuisine.getRecipes();
       const photos = {};
-      for (const r of recettes.filter(x => x.image)) {
-        const data = await Cuisine.images.get(r.id);
-        if (data) photos[r.id] = data;
+      for (const r of recipes.filter(x => x.image)) {
+        try {
+          const res = await fetch(Cuisine.store.photoUrl('recettes', r.id));
+          if (res.ok) photos[r.id] = await blobToDataUrl(await res.blob());
+        } catch (err) { /* la recette est exportée sans sa photo */ }
       }
-      const data = { recettes, historique: Cuisine.getHistory(), photos, exporteLe: new Date().toISOString() };
+      const exported = recipes.map(({ version, updatedBy, ...r }) => r);
+      const data = { recettes: exported, historique: history, photos, exporteLe: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const a = el('a', { href: URL.createObjectURL(blob), download: 'mes-recettes-' + Cuisine.isoDate(new Date()) + '.json' });
       document.body.append(a);
@@ -185,6 +218,7 @@
       URL.revokeObjectURL(a.href);
     });
     $('import').addEventListener('click', () => $('import-file').click());
+    // Importer un export : passe par le transfert du serveur, qui n'ajoute pas deux fois la même recette.
     $('import-file').addEventListener('change', async e => {
       const file = e.target.files[0];
       e.target.value = '';
@@ -193,46 +227,36 @@
       try {
         data = JSON.parse(await file.text());
       } catch (err) {
-        alert("Ce fichier n'est pas un export valide.");
+        say('warn', 'Ce fichier n\'est pas un export valide.');
         return;
       }
       // Ancien format : un simple tableau de recettes.
       const incomingRecipes = Array.isArray(data) ? data : Array.isArray(data && data.recettes) ? data.recettes : null;
-      const incomingHistory = data && Array.isArray(data.historique) ? data.historique : [];
       if (!incomingRecipes) {
-        alert("Ce fichier n'est pas un export valide.");
+        say('warn', 'Ce fichier n\'est pas un export valide.');
         return;
       }
-      const recipes = Cuisine.getRecipes();
-      const knownRecipes = new Set(recipes.map(r => r.id));
-      let addedRecipes = 0;
-      incomingRecipes.forEach(r => {
-        if (!r || typeof r.title !== 'string' || !r.title.trim()) return;
-        if (r.id && knownRecipes.has(String(r.id))) return;
-        const clean = Cuisine.cleanRecipe(r);
-        const photo = data && data.photos && r.id ? data.photos[r.id] : '';
-        clean.image = typeof photo === 'string' && photo.startsWith('data:image/');
-        if (clean.image) Cuisine.images.put(clean.id, photo);
-        knownRecipes.add(clean.id);
-        recipes.push(clean);
-        addedRecipes++;
-      });
-      const history = Cuisine.getHistory();
-      const knownMenus = new Set(history.map(m => m.id));
-      let addedMenus = 0;
-      incomingHistory.forEach(m => {
-        if (!m || !m.id || !Array.isArray(m.items) || knownMenus.has(m.id)) return;
-        knownMenus.add(m.id);
-        history.push(m);
-        addedMenus++;
-      });
-      Cuisine.saveRecipes(recipes);
-      Cuisine.saveHistory(history);
-      render();
-      alert(Cuisine.plural(addedRecipes, 'recette') + ' et ' + Cuisine.plural(addedMenus, 'menu') + ' importés.');
+      say('ok', 'Import en cours…');
+      try {
+        const photos = (data && data.photos) || {};
+        const recettes = incomingRecipes.filter(r => r && typeof r.title === 'string' && r.title.trim()).map(r => {
+          const clean = Cuisine.cleanRecipe(r);
+          const photo = photos[r.id];
+          return { ...clean, image: typeof photo === 'string' && photo.startsWith('data:image/') };
+        });
+        const historique = data && Array.isArray(data.historique) ? data.historique.filter(m => m && Array.isArray(m.items)) : [];
+        const result = await Cuisine.store.transfer({ recettes, historique });
+        for (const r of recettes.filter(x => x.image)) {
+          try { await Cuisine.store.putPhoto('recettes', result.ids[r.id] || r.id, photos[r.id]); } catch (err) { /* sans photo */ }
+        }
+        await load();
+        say('ok', Cuisine.plural(result.recettes, 'recette') + ' et ' + Cuisine.plural(result.menus, 'menu') + ' importés dans ce carnet.');
+      } catch (err) {
+        Cuisine.showError(notice, err);
+      }
     });
 
-    render();
+    load();
   </script>
 </body>
 </html>
