@@ -9,3 +9,8 @@ wrangler.jsonc
 *.md
 package.json
 package-lock.json
+tests
+migrations
+docs
+.superpowers
+.dev.vars
