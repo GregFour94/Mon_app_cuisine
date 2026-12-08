@@ -965,11 +965,18 @@ const Cuisine = (() => {
         for (const p of data.attente.filter(x => x.hasImage)) {
           try { await store.putPhoto('attente', result.ids[p.id] || p.id, photos['attente:' + p.id]); } catch (e) { missing++; }
         }
-        status.replaceChildren(el('p', { className: 'notice ok', textContent:
-          plural(result.recettes, 'recette') + ', ' + plural(result.menus, 'menu') + ' transférés' +
+        const summary = plural(result.recettes, 'recette') + ', ' + plural(result.menus, 'menu') + ' transférés' +
           (result.attente ? ', ' + plural(result.attente, 'recette') + ' à valider' : '') + ' dans « ' + carnet.name + ' ».' +
-          (missing ? ' ' + plural(missing, 'photo') + ' n\'a pas pu être envoyée.' : '') }));
-        clearBtn.hidden = false;
+          (data.brouillon && !result.brouillon ? ' Le menu de la semaine en cours dans ce navigateur n\'a pas été repris : le carnet en a déjà un.' : '');
+        if (missing) {
+          // Ne jamais proposer d'effacer tant qu'une photo n'est pas arrivée : elle serait perdue.
+          status.replaceChildren(el('p', { className: 'notice warn', textContent: summary + ' ' + plural(missing, 'photo') +
+            ' n\'a pas pu être envoyée : relance le transfert (il n\'ajoute pas de doublons) avant d\'effacer les données de ce navigateur.' }));
+          clearBtn.hidden = true;
+        } else {
+          status.replaceChildren(el('p', { className: 'notice ok', textContent: summary }));
+          clearBtn.hidden = false;
+        }
       } catch (e) {
         showError(status, e);
       } finally {

@@ -58,17 +58,20 @@ export async function remove({ env, user, params }) {
 }
 
 // POST /api/carnets/:id/attente/:pid/valider {recipe}
+// L'élément est d'abord retiré de la file en une seule opération : si deux validations arrivent en même
+// temps (double clic, deux membres), une seule le récupère et crée la recette ; l'autre reçoit 404.
 export async function validate({ request, env, user, params }) {
   await requireMember(env, user.id, params.id);
-  await getItem(env, params.id, params.pid);
   const { data } = cleanIncoming((await readJson(request)).recipe);
   delete data.id;
+  const claimed = await env.DB.prepare('DELETE FROM pending WHERE carnet_id = ? AND id = ? RETURNING id')
+    .bind(params.id, params.pid).first();
+  if (!claimed) throw new HttpError(404, 'Recette à valider introuvable.');
   const recipeId = await insertRecipe(env, params.id, user.id, { ...data, image: false });
   const moved = await movePhoto(env, photoKey(params.id, 'attente', params.pid), photoKey(params.id, 'recettes', recipeId));
   if (moved) {
     await env.DB.prepare('UPDATE recipes SET data = json_set(data, \'$.image\', json(\'true\')) WHERE id = ?').bind(recipeId).run();
   }
-  await env.DB.prepare('DELETE FROM pending WHERE carnet_id = ? AND id = ?').bind(params.id, params.pid).run();
   return json(await getRecipe(env, params.id, recipeId));
 }
 

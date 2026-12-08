@@ -62,7 +62,8 @@ Sans ordinateur configuré, on peut aussi ouvrir chaque base dans le tableau de 
    - le **domaine de l'équipe**, de la forme `https://<équipe>.cloudflareaccess.com` ;
    - l'**Application Audience (AUD) Tag** de chacune des deux applications (workers.dev et
      prévisualisations).
-5. Les reporter dans `wrangler.jsonc` :
+5. Les reporter dans `wrangler.jsonc`, **à deux endroits** : le bloc `vars` du haut (site principal) et le
+   bloc `previews.vars` (prévisualisations), qui n'hérite pas du premier :
    `"TEAM_DOMAIN": "https://<équipe>.cloudflareaccess.com"` et
    `"POLICY_AUD": "<aud workers.dev>,<aud prévisualisations>"` (séparés par une virgule).
 

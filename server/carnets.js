@@ -59,11 +59,22 @@ async function deletePhotos(env, carnetId) {
   } while (cursor);
 }
 
-// GET /api/moi
+const listCarnetIds = (env, userId) => env.DB.prepare(
+  'SELECT c.id FROM carnet_members m JOIN carnets c ON c.id = m.carnet_id WHERE m.user_id = ? ORDER BY c.created_at, c.name'
+).bind(userId).all();
+
+// GET /api/moi — une personne qui n'a plus aucun carnet (elle a quitté le dernier) en retrouve un vide.
 export async function moi({ env, user }) {
-  const { results: carnets } = await env.DB.prepare(
-    'SELECT c.id FROM carnet_members m JOIN carnets c ON c.id = m.carnet_id WHERE m.user_id = ? ORDER BY c.created_at, c.name'
-  ).bind(user.id).all();
+  let { results: carnets } = await listCarnetIds(env, user.id);
+  if (!carnets.length) {
+    const id = crypto.randomUUID();
+    const at = now();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO carnets (id, name, created_at, created_by) VALUES (?, ?, ?, ?)').bind(id, 'Mon carnet', at, user.id),
+      env.DB.prepare('INSERT INTO carnet_members (carnet_id, user_id, joined_at) VALUES (?, ?, ?)').bind(id, user.id, at)
+    ]);
+    ({ results: carnets } = await listCarnetIds(env, user.id));
+  }
   const { results: invitations } = await env.DB.prepare(
     `SELECT i.id, c.id AS carnet_id, c.name AS carnet_name, u.email AS invited_by
        FROM invitations i JOIN carnets c ON c.id = i.carnet_id JOIN users u ON u.id = i.invited_by

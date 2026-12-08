@@ -33,6 +33,11 @@
   // Prévisualisations des branches (« npx wrangler preview ») : base et photos séparées,
   // pour qu'un essai ne touche jamais les vraies données.
   "previews": {
+    // Les variables ne sont pas reprises du niveau principal : elles sont à renseigner ici aussi.
+    "vars": {
+      "TEAM_DOMAIN": "",
+      "POLICY_AUD": ""
+    },
     "d1_databases": [
       {
         "binding": "DB",

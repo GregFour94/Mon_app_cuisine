@@ -343,7 +343,8 @@
       bulkSeasons = new Set(); bulkMeals = new Set(); $('bulk-category').value = '';
       render();
     });
-    $('bulk-validate').addEventListener('click', async () => {
+    $('bulk-validate').addEventListener('click', async e => {
+      e.currentTarget.disabled = true;
       const n = await validate([...selected]);
       if (n) notify('ok', plural(n, 'recette') + ' ajoutée' + (n > 1 ? 's' : '') + ' à ta base.');
       moveOn(0);
@@ -357,7 +358,8 @@
       moveOn(0);
       render();
     });
-    $('validate-ready').addEventListener('click', async () => {
+    $('validate-ready').addEventListener('click', async e => {
+      e.currentTarget.disabled = true;
       const n = await validate(pending.filter(isReady).map(p => p.id));
       if (n) notify('ok', plural(n, 'recette') + ' ajoutée' + (n > 1 ? 's' : '') + ' à ta base. ');
       moveOn(0);

@@ -166,17 +166,33 @@
     let draftVersion = 0;
 
     // Enregistre le brouillon (ou l'efface si draft est vide) dans le carnet.
-    async function persistDraft() {
-      try {
-        const saved = await Cuisine.store.saveDraft(draft, draftVersion);
-        draftVersion = saved.version;
-      } catch (err) {
-        if (err instanceof Cuisine.ConflictError) {
-          showNotice('warn', err.message + ' ', el('button', { type: 'button', className: 'btn small', textContent: 'Voir sa version', onclick: () => location.reload() }));
-        } else {
-          showNotice('warn', 'Le menu n\'a pas pu être enregistré : ' + err.message);
-        }
+    // Un seul envoi à la fois : un changement fait pendant un envoi part juste après, avec la version
+    // à jour (sinon notre propre envoi précédent passerait pour la modification d'un autre membre).
+    let saving = null;
+    let saveAgain = false;
+    function persistDraft() {
+      if (saving) {
+        saveAgain = true;
+        return saving;
       }
+      saving = (async () => {
+        do {
+          saveAgain = false;
+          try {
+            const saved = await Cuisine.store.saveDraft(draft, draftVersion);
+            draftVersion = saved.version;
+          } catch (err) {
+            saveAgain = false;
+            if (err instanceof Cuisine.ConflictError) {
+              showNotice('warn', err.message + ' ', el('button', { type: 'button', className: 'btn small', textContent: 'Voir sa version', onclick: () => location.reload() }));
+            } else {
+              showNotice('warn', 'Le menu n\'a pas pu être enregistré : ' + err.message);
+            }
+          }
+        } while (saveAgain);
+        saving = null;
+      })();
+      return saving;
     }
 
     // --- Paramètres ---
