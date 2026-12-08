@@ -7,6 +7,8 @@ import * as lecturePhoto from './lecture-photo.js';
 import { identify } from './auth.js';
 import * as carnets from './carnets.js';
 import * as recettes from './recettes.js';
+import * as menus from './menus.js';
+import * as attente from './attente.js';
 import { json, HttpError, route } from './http.js';
 
 export const routes = [
@@ -28,7 +30,20 @@ export const routes = [
   ['DELETE', '/api/carnets/:id/recettes/:rid', recettes.remove],
   ['GET', '/api/carnets/:id/photos/recettes/:rid', recettes.getPhoto],
   ['PUT', '/api/carnets/:id/photos/recettes/:rid', recettes.putPhoto],
-  ['DELETE', '/api/carnets/:id/photos/recettes/:rid', recettes.deletePhoto]
+  ['DELETE', '/api/carnets/:id/photos/recettes/:rid', recettes.deletePhoto],
+  ['GET', '/api/carnets/:id/menus', menus.list],
+  ['POST', '/api/carnets/:id/menus', menus.create],
+  ['DELETE', '/api/carnets/:id/menus/:mid', menus.remove],
+  ['GET', '/api/carnets/:id/brouillon', menus.getDraft],
+  ['PUT', '/api/carnets/:id/brouillon', menus.putDraft],
+  ['GET', '/api/carnets/:id/attente', attente.list],
+  ['POST', '/api/carnets/:id/attente', attente.create],
+  ['PUT', '/api/carnets/:id/attente/:pid', attente.update],
+  ['DELETE', '/api/carnets/:id/attente/:pid', attente.remove],
+  ['POST', '/api/carnets/:id/attente/:pid/valider', attente.validate],
+  ['GET', '/api/carnets/:id/photos/attente/:pid', attente.getPhoto],
+  ['PUT', '/api/carnets/:id/photos/attente/:pid', attente.putPhoto],
+  ['DELETE', '/api/carnets/:id/photos/attente/:pid', attente.deletePhoto]
 ];
 
 export default {
