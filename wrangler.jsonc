@@ -22,7 +22,7 @@
     {
       "binding": "DB",
       "database_name": "mon-app-cuisine",
-      "database_id": "a-remplir",
+      "database_id": "54b70195-7af3-4f37-932c-aac193394055",
       "migrations_dir": "migrations"
     }
   ],
@@ -42,7 +42,7 @@
       {
         "binding": "DB",
         "database_name": "mon-app-cuisine-preview",
-        "database_id": "a-remplir",
+        "database_id": "145bf4c3-84fa-4ad3-910f-47ff3329156d",
         "migrations_dir": "migrations"
       }
     ],
