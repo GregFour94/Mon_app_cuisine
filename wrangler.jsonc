@@ -14,8 +14,8 @@
   // Cloudflare Access : adresse de l'équipe (https://<équipe>.cloudflareaccess.com) et
   // audience(s) des applications Access, séparées par des virgules (workers.dev, prévisualisations).
   "vars": {
-    "TEAM_DOMAIN": "",
-    "POLICY_AUD": ""
+    "TEAM_DOMAIN": "https://gregfour.cloudflareaccess.com",
+    "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0"
   },
   // Données du site (recettes, carnets, menus…). L'identifiant est donné par Cloudflare à la création.
   "d1_databases": [
@@ -35,8 +35,8 @@
   "previews": {
     // Les variables ne sont pas reprises du niveau principal : elles sont à renseigner ici aussi.
     "vars": {
-      "TEAM_DOMAIN": "",
-      "POLICY_AUD": ""
+      "TEAM_DOMAIN": "https://gregfour.cloudflareaccess.com",
+      "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0"
     },
     "d1_databases": [
       {
