@@ -106,6 +106,7 @@
       <a href="menus.html">Menus de la semaine</a>
       <a href="catalogue.html">Toutes mes recettes</a>
       <a href="historique.html">Historique</a>
+      <a href="carnets.html">Carnets</a>
     </div>
   </nav>
 
@@ -247,11 +248,16 @@
     const { el, plural } = Cuisine;
     const $ = id => document.getElementById(id);
 
-    // ---- Recettes déjà en attente ----
-    function renderPending() {
-      const n = Cuisine.getPending().length;
-      $('pending-banner').hidden = !n;
-      $('pending-count').textContent = plural(n, 'recette');
+    // ---- Recettes déjà en attente dans le carnet courant ----
+    async function renderPending() {
+      try {
+        await Cuisine.store.ready();
+        const n = (await Cuisine.store.listPending()).length;
+        $('pending-banner').hidden = !n;
+        $('pending-count').textContent = plural(n, 'recette');
+      } catch (err) {
+        $('pending-banner').hidden = true;
+      }
     }
 
     // ---- Choix du mode ----
@@ -294,8 +300,15 @@
     async function sendToValidation(items, button, fetchContent = false) {
       if (!items.length) return;
       button.disabled = true;
-      const added = await Cuisine.addPending(items);
-      if (!added) { button.disabled = false; return; }
+      let added;
+      try {
+        await Cuisine.store.ready();
+        added = await Cuisine.store.addPending(items);
+      } catch (err) {
+        button.disabled = false;
+        alert('Les recettes n\'ont pas pu être envoyées à la validation : ' + err.message);
+        return;
+      }
       if (fetchContent && server) {
         const ids = added.filter(p => p.recipe.source).map(p => p.id);
         button.textContent = 'Récupération 0 / ' + ids.length + '…';

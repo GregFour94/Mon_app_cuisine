@@ -42,6 +42,7 @@
       <a href="menus.html">Menus de la semaine</a>
       <a href="catalogue.html">Toutes mes recettes</a>
       <a href="historique.html" aria-current="page">Historique</a>
+      <a href="carnets.html">Carnets</a>
     </div>
   </nav>
 
@@ -83,9 +84,13 @@
     season.append(el('option', { value: '', textContent: 'Toutes les saisons' }));
     Cuisine.SEASONS.forEach(s => season.append(el('option', { value: s, textContent: s })));
 
+    // Historique et recettes du carnet courant, chargés au démarrage.
+    let allHistory = [];
+    let allRecipes = [];
+
     function render() {
-      const history = Cuisine.getHistory().sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart)));
-      const recipes = new Map(Cuisine.getRecipes().map(r => [r.id, r]));
+      const history = allHistory.slice().sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart)));
+      const recipes = new Map(allRecipes.map(r => [r.id, r]));
       // Nom à jour si la recette existe encore, sinon celui enregistré au moment de la validation.
       const titleOf = it => recipes.has(it.recipeId) ? recipes.get(it.recipeId).title : it.title;
 
@@ -134,10 +139,15 @@
       shown.forEach(m => {
         const week = Cuisine.parseIsoDate(m.weekStart);
         const del = el('button', { className: 'btn small danger', textContent: 'Supprimer' });
-        del.addEventListener('click', () => {
+        del.addEventListener('click', async () => {
           if (!confirm('Supprimer le menu de la semaine du ' + Cuisine.formatDate(week, { day: 'numeric', month: 'long' }) + ' de l\'historique ?')) return;
-          Cuisine.saveHistory(Cuisine.getHistory().filter(x => x.id !== m.id));
-          render();
+          try {
+            await Cuisine.store.deleteMenu(m.id);
+            allHistory = allHistory.filter(x => x.id !== m.id);
+            render();
+          } catch (err) {
+            alert(err.message);
+          }
         });
         const meals = Object.entries(Cuisine.MEALS).map(([meal, label]) => {
           const items = m.items.filter(it => it.meal === meal);
@@ -164,7 +174,19 @@
 
     search.addEventListener('input', render);
     season.addEventListener('change', render);
-    render();
+
+    async function load() {
+      const box = document.getElementById('menus');
+      if (box) box.replaceChildren(el('p', { className: 'meta', textContent: 'Chargement de l\'historique…' }));
+      try {
+        await Cuisine.store.ready();
+        [allHistory, allRecipes] = await Promise.all([Cuisine.store.listMenus(), Cuisine.store.listRecipes()]);
+        render();
+      } catch (err) {
+        if (box) Cuisine.showError(box, err, load);
+      }
+    }
+    load();
   </script>
 </body>
 </html>

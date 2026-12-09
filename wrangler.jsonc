@@ -6,12 +6,48 @@
   "compatibility_date": "2025-10-01",
   // Une adresse de prévisualisation pour chaque version (branches, pull requests).
   "preview_urls": true,
-  // Nécessaire pour « npx wrangler preview », la commande que Cloudflare lance pour les branches.
-  // Les fichiers statiques et la date de compatibilité restent au niveau principal.
-  "previews": {},
   // Les pages du site sont à la racine du dépôt ; .assetsignore exclut le code serveur.
   "assets": {
     "directory": ".",
     "binding": "ASSETS"
+  },
+  // Cloudflare Access : adresse de l'équipe (https://<équipe>.cloudflareaccess.com) et
+  // audience(s) des applications Access, séparées par des virgules (workers.dev, prévisualisations).
+  "vars": {
+    "TEAM_DOMAIN": "https://gregfour.cloudflareaccess.com",
+    "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0"
+  },
+  // Données du site (recettes, carnets, menus…). L'identifiant est donné par Cloudflare à la création.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mon-app-cuisine",
+      "database_id": "54b70195-7af3-4f37-932c-aac193394055",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Photos des recettes.
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "mon-app-cuisine-photos" }
+  ],
+  // Prévisualisations des branches (« npx wrangler preview ») : base et photos séparées,
+  // pour qu'un essai ne touche jamais les vraies données.
+  "previews": {
+    // Les variables ne sont pas reprises du niveau principal : elles sont à renseigner ici aussi.
+    "vars": {
+      "TEAM_DOMAIN": "https://gregfour.cloudflareaccess.com",
+      "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "mon-app-cuisine-preview",
+        "database_id": "145bf4c3-84fa-4ad3-910f-47ff3329156d",
+        "migrations_dir": "migrations"
+      }
+    ],
+    "r2_buckets": [
+      { "binding": "PHOTOS", "bucket_name": "mon-app-cuisine-photos-preview" }
+    ]
   }
 }

@@ -1,26 +1,72 @@
 // Point d'entrée du Worker Cloudflare (voir wrangler.jsonc).
 // Les pages du site (HTML, CSS, JS) sont servies directement comme fichiers statiques ;
-// seules les adresses /api/… arrivent ici.
+// seules les adresses /api/… arrivent ici, et toutes exigent une personne connectée.
 import * as extraire from './extraire.js';
 import * as image from './image.js';
 import * as lecturePhoto from './lecture-photo.js';
+import { identify } from './auth.js';
+import * as carnets from './carnets.js';
+import * as recettes from './recettes.js';
+import * as menus from './menus.js';
+import * as attente from './attente.js';
+import * as transfert from './transfert.js';
+import { json, HttpError, route } from './http.js';
 
-const routes = {
-  '/api/extraire': { GET: extraire.onRequestGet, POST: extraire.onRequestPost },
-  '/api/image': { GET: image.onRequestGet },
-  '/api/lire-photo': { GET: lecturePhoto.onRequestGet, POST: lecturePhoto.onRequestPost }
-};
+export const routes = [
+  ['GET', '/api/extraire', extraire.onRequestGet],
+  ['POST', '/api/extraire', extraire.onRequestPost],
+  ['GET', '/api/image', image.onRequestGet],
+  ['GET', '/api/lire-photo', lecturePhoto.onRequestGet],
+  ['POST', '/api/lire-photo', lecturePhoto.onRequestPost],
+  ['GET', '/api/moi', carnets.moi],
+  ['POST', '/api/carnets', carnets.createCarnet],
+  ['PATCH', '/api/carnets/:id', carnets.renameCarnet],
+  ['DELETE', '/api/carnets/:id/membres/moi', carnets.leaveCarnet],
+  ['POST', '/api/carnets/:id/invitations', carnets.invite],
+  ['POST', '/api/invitations/:id/accepter', carnets.acceptInvitation],
+  ['POST', '/api/invitations/:id/refuser', carnets.refuseInvitation],
+  ['GET', '/api/carnets/:id/recettes', recettes.list],
+  ['POST', '/api/carnets/:id/recettes', recettes.create],
+  ['PUT', '/api/carnets/:id/recettes/:rid', recettes.update],
+  ['DELETE', '/api/carnets/:id/recettes/:rid', recettes.remove],
+  ['GET', '/api/carnets/:id/photos/recettes/:rid', recettes.getPhoto],
+  ['PUT', '/api/carnets/:id/photos/recettes/:rid', recettes.putPhoto],
+  ['DELETE', '/api/carnets/:id/photos/recettes/:rid', recettes.deletePhoto],
+  ['GET', '/api/carnets/:id/menus', menus.list],
+  ['POST', '/api/carnets/:id/menus', menus.create],
+  ['DELETE', '/api/carnets/:id/menus/:mid', menus.remove],
+  ['GET', '/api/carnets/:id/brouillon', menus.getDraft],
+  ['PUT', '/api/carnets/:id/brouillon', menus.putDraft],
+  ['GET', '/api/carnets/:id/attente', attente.list],
+  ['POST', '/api/carnets/:id/attente', attente.create],
+  ['PUT', '/api/carnets/:id/attente/:pid', attente.update],
+  ['DELETE', '/api/carnets/:id/attente/:pid', attente.remove],
+  ['POST', '/api/carnets/:id/attente/:pid/valider', attente.validate],
+  ['GET', '/api/carnets/:id/photos/attente/:pid', attente.getPhoto],
+  ['PUT', '/api/carnets/:id/photos/attente/:pid', attente.putPhoto],
+  ['DELETE', '/api/carnets/:id/photos/attente/:pid', attente.deletePhoto],
+  ['POST', '/api/carnets/:id/transfert', transfert.transfer]
+];
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    const route = routes[pathname];
-    if (route) {
-      const handler = route[request.method];
-      if (!handler) return new Response('Méthode non autorisée.', { status: 405, headers: { Allow: Object.keys(route).join(', ') } });
-      return handler({ request, env });
+    if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    const who = await identify(request, env);
+    if (!who) return json({ error: 'Connexion requise.' }, 401);
+
+    const found = route(routes, request);
+    if (!found) return json({ error: 'Adresse inconnue.' }, 404);
+    if (!found.handler) {
+      return new Response('Méthode non autorisée.', { status: 405, headers: { Allow: found.allowed.join(', ') } });
     }
-    if (pathname.startsWith('/api/')) return new Response('Adresse inconnue.', { status: 404 });
-    return env.ASSETS.fetch(request);
+    try {
+      const user = await carnets.ensureUser(env, who.email);
+      return await found.handler({ request, env, params: found.params, email: who.email, user });
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
+      throw e;
+    }
   }
 };
