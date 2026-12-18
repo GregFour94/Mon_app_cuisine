@@ -86,6 +86,10 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .server-status .ok-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 8px; vertical-align: middle; }
 
+    .template-box { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); }
+    .template-box > div { display: grid; gap: 4px; flex: 1 1 260px; }
+    .template-box .btn { white-space: nowrap; }
+
     @media (max-width: 820px) {
       .modes, .methods { grid-template-columns: 1fr; }
     }
@@ -158,6 +162,13 @@
         <h2>Importer un fichier</h2>
         <span class="meta">Plusieurs fichiers à la fois, c'est possible.</span>
       </div>
+      <div class="template-box" id="template-help">
+        <div>
+          <b>Importer sans IA avec la fiche recette</b>
+          <span class="meta">Remplis la fiche modèle (un fichier .txt par recette), à la main ou avec un assistant, puis dépose-la ci-dessous : tous ses champs sont repris, saison et repas compris.</span>
+        </div>
+        <a class="btn" href="modele-recette.txt" download="modele-recette.txt" id="template-link">Télécharger la fiche modèle</a>
+      </div>
       <label class="dropzone" id="dropzone" for="file-input">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
         <span class="big">Dépose tes fichiers ici</span>
@@ -165,7 +176,6 @@
       </label>
       <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,text/plain" hidden>
       <p class="server-status" id="file-reader"></p>
-      <p class="meta" id="template-help">Pour importer sans IA, remplis la <a href="modele-recette.txt" download="modele-recette.txt" id="template-link">fiche recette modèle</a> (un fichier .txt par recette) et dépose-la ici : tous ses champs sont repris, saison et repas compris.</p>
       <ul class="found" id="file-list"></ul>
       <div class="actions" style="margin-top: 16px;">
         <button type="button" class="btn" id="file-clear" hidden>Tout retirer</button>
