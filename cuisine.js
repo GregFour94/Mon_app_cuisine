@@ -293,11 +293,11 @@ const Cuisine = (() => {
     return {
       origin: it.origin, platform: it.platform || '', fileName: it.fileName || '',
       hasImage: false, collection: it.collection || '', note: it.note || '',
-      importedAt: new Date().toISOString(), allYear: Boolean(it.aiFilled && it.allYear), aiFilled: Boolean(it.aiFilled),
-      // La saison et le repas ne sont repris que s'ils viennent de la lecture par l'IA ;
-      // sinon ils restent à choisir à la validation.
+      importedAt: new Date().toISOString(), allYear: Boolean((it.aiFilled || it.fromTemplate) && it.allYear), aiFilled: Boolean(it.aiFilled),
+      // La saison et le repas ne sont repris que s'ils viennent de la lecture par l'IA ou d'une
+      // fiche modèle remplie ; sinon ils restent à choisir à la validation.
       recipe: { ...cleanRecipe({ category: 'Plat', ...it.recipe }),
-        ...(it.aiFilled ? {} : { seasons: [], meals: [] }) }
+        ...(it.aiFilled || it.fromTemplate ? {} : { seasons: [], meals: [] }) }
     };
   }
 
@@ -418,6 +418,44 @@ const Cuisine = (() => {
     const notes = [];
     let section = '';
     let group = '';
+    // Fiche modèle (modele-recette.txt) : reconnue à sa ligne « Titre : ». Ses champs étiquetés
+    // (catégorie, saison, repas, personnes, temps, source) sont repris tels quels.
+    const template = /^\s*titre\s*[:：]/im.test(raw);
+    if (template) Object.assign(recipe, { seasons: [], meals: [], allYear: false, fromTemplate: true });
+
+    // Lien (adresse web) et source (livre, site, personne) de la fiche, rangés à la fin :
+    // le lien va dans « source » (cliquable), la source écrite devient alors l'auteur.
+    let link = '';
+    let sourceText = '';
+    const asLink = value => /^https?:\/\/\S+$/i.test(value) ? value
+      : /^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(value) ? 'https://' + value : '';
+
+    // Range une ligne « Champ : valeur » de la fiche ; renvoie false si ce n'est pas un champ connu.
+    const templateField = line => {
+      const m = line.match(/^([^:：]{3,20}?)\s*[:：]\s*(.*)$/);
+      if (!m) return false;
+      const field = normalize(m[1]).trim();
+      const value = m[2].trim();
+      const v = normalize(value);
+      if (/^(titre|nom)$/.test(field)) { if (value) recipe.title = value.slice(0, 120); return true; }
+      if (/^categorie$/.test(field)) {
+        const found = CATEGORIES.find(c => normalize(c).replace(/-/g, ' ') === v.replace(/-/g, ' '));
+        if (found) recipe.category = found;
+        return true;
+      }
+      if (/^saisons?$/.test(field)) {
+        if (/toute/.test(v) && /annee/.test(v)) { recipe.allYear = true; recipe.seasons = []; return true; }
+        recipe.seasons = SEASONS.filter(s => v.split(/\s*(?:[,;/+]|\set\s)\s*/).includes(normalize(s)));
+        return true;
+      }
+      if (/^repas$/.test(field)) { recipe.meals = Object.keys(MEALS).filter(k => v.includes(k)); return true; }
+      if (/^(personnes|portions|parts)$/.test(field)) { const d = value.match(/\d+/); if (d) recipe.servings = d[0]; return true; }
+      if (/^(temps de )?preparation$/.test(field)) { if (value) recipe.prep = minutesIn(value); return true; }
+      if (/^(temps de )?cuisson$/.test(field)) { if (value) recipe.cook = minutesIn(value); return true; }
+      if (/^source$/.test(field)) { if (asLink(value)) link = link || asLink(value); else if (value) sourceText = value; return true; }
+      if (/^(lien|url|adresse)$/.test(field)) { if (asLink(value)) link = asLink(value); return true; }
+      return false;
+    };
 
     const headingOf = h => {
       const bare = normalize(h).replace(/[:：!.]+$/, '').replace(/\s*\(.*\)\s*$/, '').trim();
@@ -428,6 +466,12 @@ const Cuisine = (() => {
     };
 
     String(raw).split('\n').forEach(original => {
+      if (template) {
+        const t = original.trim();
+        // Consignes (« // ») et lignes laissées vides de la fiche (« - », « 1. »).
+        if (t.startsWith('//') || /^(\d{1,2}\s*[.)]|[-–•*])$/.test(t)) return;
+        if (templateField(t)) return;
+      }
       const keycap = original.match(keycapNumber);
       let line = decor(original.replace(keycapNumber, ''))
         .replace(/(\s+[#@][\p{L}\p{N}_.]+)+\s*$/u, '').trim();
@@ -466,7 +510,7 @@ const Cuisine = (() => {
       const serv = line.match(/^(?:pour|portions?\s*:?|quantit[ée]s? pour)\s*(\d+)\s*(pers|personnes|parts|portions|gourmands)?/i);
       if (serv && line.length < 60) { recipe.servings = recipe.servings || serv[1]; return; }
 
-      if (!recipe.title && !section) {
+      if (!recipe.title && !section && !template) {
         const beforeEmoji = original.split(/[\p{Extended_Pictographic}]/u)[0].trim();
         recipe.title = (beforeEmoji.length >= 4 ? decor(beforeEmoji) : line).replace(/[:：!,.\-–]+$/, '').trim().slice(0, 120);
         return;
@@ -500,6 +544,8 @@ const Cuisine = (() => {
     }
 
     recipe.notes = notes.join('\n');
+    if (link) recipe.source = link;
+    if (sourceText) recipe[link ? 'sourceAuthor' : 'source'] = sourceText;
     return recipe;
   }
 

@@ -1,0 +1,63 @@
+// FICHE RECETTE – Mon App Cuisine
+// Remplis une fiche par recette (un fichier .txt par recette), puis importe-la
+// dans « Importer » → « Importer un fichier ». Elle est lue sans IA.
+// Les lignes qui commencent par // sont des consignes : elles sont ignorées.
+// Photo : enregistre-la à côté de la fiche, avec le même nom de fichier
+// (ex. gratin-dauphinois.txt et gratin-dauphinois.jpg), et dépose les deux ensemble.
+// Nomme la fiche d'après le titre de la recette.
+//
+// Consignes de remplissage :
+// - Garde les noms des champs tels quels (« Titre : », « Saison : »…), un champ par ligne.
+// - Catégorie : une seule valeur parmi Entrée, Plat, Dessert, Boisson, Sauce,
+//   Accompagnement, Petit-déjeuner, Autre.
+// - Saison : une ou plusieurs valeurs parmi Printemps, Été, Automne, Hiver
+//   (séparées par des virgules), ou « Toute l'année ».
+// - Repas : Midi, Soir, ou « Midi et soir ».
+// - Personnes : un nombre (ex. 4).
+// - Préparation et Cuisson : une durée (ex. « 20 min », « 1 h 15 »).
+// - Source : d'où vient la recette (livre, site, personne…). Facultatif.
+// - Lien : l'adresse web complète de la recette (commençant par https://), pour
+//   la rouvrir depuis le site. Facultatif : laisse vide s'il n'y en a pas.
+// - Ingrédients : un par ligne, commençant par « - », quantité d'abord
+//   (ex. « - 200 g de farine »). Pour un groupe : une ligne « Pour la pâte : ».
+// - Étapes : une par ligne, numérotées « 1. », « 2. »…
+// - Notes : astuces, variantes, conservation. Facultatif.
+// - Laisse un champ vide plutôt que d'inventer une valeur.
+//
+// Exemple :
+//   Titre : Gratin dauphinois
+//   Catégorie : Plat
+//   Saison : Automne, Hiver
+//   Repas : Soir
+//   Personnes : 4
+//   Préparation : 20 min
+//   Cuisson : 1 h
+//   Source : Le site de Julie
+//   Lien : https://www.exemple.fr/recettes/gratin-dauphinois
+//   Ingrédients :
+//   - 1 kg de pommes de terre
+//   - 50 cl de crème
+//   Étapes :
+//   1. Éplucher et trancher les pommes de terre.
+//   2. Couvrir de crème et cuire 1 h à 180 °C.
+//   Notes :
+//   Se réchauffe très bien le lendemain.
+
+Titre :
+Catégorie :
+Saison :
+Repas :
+Personnes :
+Préparation :
+Cuisson :
+Source :
+Lien :
+
+Ingrédients :
+-
+
+Étapes :
+1.
+
+Notes :
+
