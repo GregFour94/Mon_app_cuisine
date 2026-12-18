@@ -28,10 +28,19 @@ export const tests = [
     const me = await api(a, 'GET', '/api/moi');
     const carnetId = me.carnets[0].id;
     const [p] = await api(a, 'GET', `/api/carnets/${carnetId}/attente`);
-    assert.deepEqual([p.recipe.category, p.recipe.seasons, p.recipe.meals, p.recipe.servings, p.recipe.prep, p.recipe.cook, p.recipe.source],
-      ['Plat', ['Automne', 'Hiver'], ['soir'], '4', '20', '60', 'Mamie']);
+    assert.deepEqual([p.recipe.category, p.recipe.seasons, p.recipe.meals, p.recipe.servings, p.recipe.prep, p.recipe.cook, p.recipe.source, p.recipe.sourceAuthor],
+      ['Plat', ['Automne', 'Hiver'], ['soir'], '4', '20', '60', 'https://www.exemple.fr/gratin', 'Mamie']);
     assert.equal(p.recipe.ingredients.length, 2);
     assert.equal(p.recipe.steps.length, 2);
+    // Une fois validée, la recette garde son lien, cliquable dans sa fiche détaillée.
+    await page.locator('.item', { hasText: 'Gratin dauphinois' }).click();
+    await page.locator('.validate-bar .btn.primary:not([disabled])').click();
+    await page.locator('#notice', { hasText: 'Gratin dauphinois' }).waitFor();
+    const [recette] = await api(a, 'GET', `/api/carnets/${carnetId}/recettes`);
+    assert.equal(recette.source, 'https://www.exemple.fr/gratin');
+    await page.goto('/catalogue.html');
+    await page.locator('.card', { hasText: 'Gratin dauphinois' }).click();
+    assert.equal(await page.locator('#detail a.source-link').getAttribute('href'), 'https://www.exemple.fr/gratin');
     assert.equal(aiCalls <= 1, true); // seulement la vérification de disponibilité, aucune lecture
     assert.deepEqual(page.errors, []);
   }]

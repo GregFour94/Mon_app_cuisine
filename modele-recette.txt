@@ -13,6 +13,8 @@
 // - Personnes : un nombre (ex. 4).
 // - Préparation et Cuisson : une durée (ex. « 20 min », « 1 h 15 »).
 // - Source : d'où vient la recette (livre, site, personne…). Facultatif.
+// - Lien : l'adresse web complète de la recette (commençant par https://), pour
+//   la rouvrir depuis le site. Facultatif : laisse vide s'il n'y en a pas.
 // - Ingrédients : un par ligne, commençant par « - », quantité d'abord
 //   (ex. « - 200 g de farine »). Pour un groupe : une ligne « Pour la pâte : ».
 // - Étapes : une par ligne, numérotées « 1. », « 2. »…
@@ -27,7 +29,8 @@
 //   Personnes : 4
 //   Préparation : 20 min
 //   Cuisson : 1 h
-//   Source : Mamie
+//   Source : Le site de Julie
+//   Lien : https://www.exemple.fr/recettes/gratin-dauphinois
 //   Ingrédients :
 //   - 1 kg de pommes de terre
 //   - 50 cl de crème
@@ -45,6 +48,7 @@ Personnes :
 Préparation :
 Cuisson :
 Source :
+Lien :
 
 Ingrédients :
 -

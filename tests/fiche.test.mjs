@@ -20,6 +20,7 @@ Personnes : 4
 Préparation : 20 min
 Cuisson : 1 h 15
 Source : Le carnet de Mamie
+Lien : https://www.exemple.fr/gratin-dauphinois
 
 Ingrédients :
 - 1 kg de pommes de terre
@@ -43,7 +44,8 @@ test('la fiche remplie est entièrement lue', () => {
   assert.equal(r.servings, '4');
   assert.equal(r.prep, '20');
   assert.equal(r.cook, '75');
-  assert.equal(r.source, 'Le carnet de Mamie');
+  assert.equal(r.source, 'https://www.exemple.fr/gratin-dauphinois');
+  assert.equal(r.sourceAuthor, 'Le carnet de Mamie');
   assert.deepEqual(r.ingredients, ['1 kg de pommes de terre', '50 cl de crème']);
   assert.deepEqual(r.steps, ['Éplucher les pommes de terre.', 'Cuire 1 h 15 à 180 °C.']);
   assert.equal(r.notes, 'Se réchauffe très bien.');
@@ -73,7 +75,21 @@ test('saison et repas de la fiche gardés pour la validation', () => {
   assert.deepEqual(p.recipe.seasons, ['Automne', 'Hiver']);
   assert.deepEqual(p.recipe.meals, ['midi', 'soir']);
   assert.equal(p.recipe.category, 'Plat');
-  assert.equal(p.recipe.source, 'Le carnet de Mamie');
+  assert.equal(p.recipe.source, 'https://www.exemple.fr/gratin-dauphinois');
+  assert.equal(p.recipe.sourceAuthor, 'Le carnet de Mamie');
+});
+
+test('lien sans source, source sans lien, adresse sans https', () => {
+  const lien = plain(parseRecipeText('Titre : A\nLien : www.marmiton.org/recette-a'));
+  assert.equal(lien.source, 'https://www.marmiton.org/recette-a');
+  assert.equal(lien.sourceAuthor ?? '', '');
+  const livre = plain(parseRecipeText('Titre : B\nSource : Livre de Ducasse\nLien :'));
+  assert.equal(livre.source, 'Livre de Ducasse');
+  assert.equal(livre.sourceAuthor ?? '', '');
+  const lienEnSource = plain(parseRecipeText('Titre : C\nSource : https://site.fr/c'));
+  assert.equal(lienEnSource.source, 'https://site.fr/c');
+  const pasUnLien = plain(parseRecipeText('Titre : D\nLien : voir le livre'));
+  assert.equal(pasUnLien.source ?? '', '');
 });
 
 test('un texte libre est lu comme avant', () => {

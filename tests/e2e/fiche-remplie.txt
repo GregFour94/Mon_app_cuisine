@@ -7,6 +7,7 @@ Personnes : 4
 Préparation : 20 min
 Cuisson : 1 h
 Source : Mamie
+Lien : https://www.exemple.fr/gratin
 
 Ingrédients :
 - 1 kg de pommes de terre

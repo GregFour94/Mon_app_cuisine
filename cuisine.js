@@ -423,6 +423,13 @@ const Cuisine = (() => {
     const template = /^\s*titre\s*[:：]/im.test(raw);
     if (template) Object.assign(recipe, { seasons: [], meals: [], allYear: false, fromTemplate: true });
 
+    // Lien (adresse web) et source (livre, site, personne) de la fiche, rangés à la fin :
+    // le lien va dans « source » (cliquable), la source écrite devient alors l'auteur.
+    let link = '';
+    let sourceText = '';
+    const asLink = value => /^https?:\/\/\S+$/i.test(value) ? value
+      : /^(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(value) ? 'https://' + value : '';
+
     // Range une ligne « Champ : valeur » de la fiche ; renvoie false si ce n'est pas un champ connu.
     const templateField = line => {
       const m = line.match(/^([^:：]{3,20}?)\s*[:：]\s*(.*)$/);
@@ -445,7 +452,8 @@ const Cuisine = (() => {
       if (/^(personnes|portions|parts)$/.test(field)) { const d = value.match(/\d+/); if (d) recipe.servings = d[0]; return true; }
       if (/^(temps de )?preparation$/.test(field)) { if (value) recipe.prep = minutesIn(value); return true; }
       if (/^(temps de )?cuisson$/.test(field)) { if (value) recipe.cook = minutesIn(value); return true; }
-      if (/^source$/.test(field)) { if (value) recipe.source = value; return true; }
+      if (/^source$/.test(field)) { if (asLink(value)) link = link || asLink(value); else if (value) sourceText = value; return true; }
+      if (/^(lien|url|adresse)$/.test(field)) { if (asLink(value)) link = asLink(value); return true; }
       return false;
     };
 
@@ -536,6 +544,8 @@ const Cuisine = (() => {
     }
 
     recipe.notes = notes.join('\n');
+    if (link) recipe.source = link;
+    if (sourceText) recipe[link ? 'sourceAuthor' : 'source'] = sourceText;
     return recipe;
   }
 
