@@ -45,3 +45,36 @@ export const tests = [
     assert.deepEqual(page.errors, []);
   }]
 ];
+
+const photoMemeNom = path.join(here, 'fiche-remplie.jpg');
+const fiche2 = path.join(here, 'Tarte Fine.txt');
+const photo2 = path.join(here, 'tarte fine.JPG');
+
+tests.push(['une photo déposée avec la fiche (même nom) lui est jointe, sans lecture par l\'IA', async ({ pageAs, api }) => {
+  const a = 'fiche-photo@x.fr';
+  const page = await pageAs(a);
+  let aiReads = 0;
+  await page.route('**/api/lire-photo', route => {
+    if (route.request().method() !== 'GET') aiReads++;
+    route.fulfill({ json: route.request().method() === 'GET' ? { ok: true } : { error: 'ne devrait pas être appelée' } });
+  });
+  await page.goto('/importer.html');
+  await page.click('[data-mode=fichier]');
+  await page.locator('#file-reader .ok-dot').waitFor();
+
+  // Ensemble, dans le même dépôt.
+  await page.setInputFiles('#file-input', [photoMemeNom, fiche]);
+  // Séparément : la fiche d'abord, sa photo ensuite (majuscules différentes).
+  await page.setInputFiles('#file-input', [fiche2]);
+  await page.setInputFiles('#file-input', [photo2]);
+  await page.waitForFunction(() => document.querySelectorAll('.found li').length === 2 && document.querySelectorAll('.found li img.thumb').length === 2);
+  assert.equal(aiReads, 0);
+  await Promise.all([page.waitForURL(/validation/), page.click('#file-send')]);
+  await page.locator('.item', { hasText: 'Tarte fine' }).waitFor();
+
+  const me = await api(a, 'GET', '/api/moi');
+  const pending = await api(a, 'GET', `/api/carnets/${me.carnets[0].id}/attente`);
+  assert.deepEqual(pending.map(p => [p.recipe.title, p.hasImage]).sort(), [['Gratin dauphinois', true], ['Tarte fine', true]]);
+  assert.equal(aiReads, 0);
+  assert.deepEqual(page.errors, []);
+}]);

@@ -2,6 +2,9 @@
 // Remplis une fiche par recette (un fichier .txt par recette), puis importe-la
 // dans « Importer » → « Importer un fichier ». Elle est lue sans IA.
 // Les lignes qui commencent par // sont des consignes : elles sont ignorées.
+// Photo : enregistre-la à côté de la fiche, avec le même nom de fichier
+// (ex. gratin-dauphinois.txt et gratin-dauphinois.jpg), et dépose les deux ensemble.
+// Nomme la fiche d'après le titre de la recette.
 //
 // Consignes de remplissage :
 // - Garde les noms des champs tels quels (« Titre : », « Saison : »…), un champ par ligne.

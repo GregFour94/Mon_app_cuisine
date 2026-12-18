@@ -165,7 +165,7 @@
       <div class="template-box" id="template-help">
         <div>
           <b>Importer sans IA avec la fiche recette</b>
-          <span class="meta">Remplis la fiche modèle (un fichier .txt par recette), à la main ou avec un assistant, puis dépose-la ci-dessous : tous ses champs sont repris, saison et repas compris.</span>
+          <span class="meta">Remplis la fiche modèle (un fichier .txt par recette), à la main ou avec un assistant, puis dépose-la ci-dessous : tous ses champs sont repris, saison et repas compris. Pour la photo, dépose-la en même temps avec le même nom (gratin.txt et gratin.jpg).</span>
         </div>
         <a class="btn" href="modele-recette.txt" download="modele-recette.txt" id="template-link">Télécharger la fiche modèle</a>
       </div>
@@ -334,6 +334,8 @@
       : /\.(txt|md)$/i.test(f.name) || f.type === 'text/plain' ? 'texte'
       : /\.pdf$/i.test(f.name) ? 'pdf' : 'document';
     const nameOf = f => f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    // Une fiche texte et sa photo portent le même nom (gratin.txt + gratin.jpg) : la photo est jointe à la fiche.
+    const keyOf = name => Cuisine.normalize(name.replace(/\.[^.]+$/, '')).replace(/[-_\s]+/g, ' ').trim();
 
     // Lecture des photos et PDF par l'IA : seulement quand le serveur et sa clé sont en place.
     let reader = false;
@@ -364,16 +366,30 @@
 
     async function addFiles(list) {
       const reads = [];
+      const textKeys = new Set(list.filter(f => kindOf(f) === 'texte').map(f => keyOf(f.name)));
+      const photoFor = new Map();
       for (const f of list) {
         const kind = kindOf(f);
+        // Photo d'une fiche de ce dépôt ou déjà dans la liste : jointe à la fiche, sans lecture par l'IA.
+        if (kind === 'photo') {
+          const key = keyOf(f.name);
+          const fiche = files.find(it => it.platform === 'texte' && !it.image && keyOf(it.fileName) === key);
+          if (fiche) { fiche.image = await Cuisine.shrinkImage(f); fiche.note += ' Photo jointe : ' + f.name + '.'; continue; }
+          if (textKeys.has(key)) { photoFor.set(key, f); continue; }
+        }
         const item = { origin: 'fichier', fileName: f.name, platform: kind, recipe: { title: nameOf(f) } };
         if (kind === 'texte') {
+          // Photo de même nom déjà dans la liste (déposée avant la fiche) : elle rejoint la fiche.
+          const earlier = files.findIndex(it => it.platform === 'photo' && keyOf(it.fileName) === keyOf(f.name));
+          if (earlier >= 0) { item.image = files[earlier].image; files.splice(earlier, 1); }
+          const photo = photoFor.get(keyOf(f.name));
+          if (photo) item.image = await Cuisine.shrinkImage(photo);
           item.recipe = Cuisine.parseRecipeText(await f.text());
           item.fromTemplate = Boolean(item.recipe.fromTemplate);
           item.allYear = Boolean(item.recipe.allYear);
           if (!item.recipe.title) item.recipe.title = nameOf(f);
-          item.note = item.fromTemplate ? 'Fiche recette lue sans IA : vérifie-la, puis valide.'
-            : 'Texte lu automatiquement : vérifie les ingrédients et les étapes.';
+          item.note = (item.fromTemplate ? 'Fiche recette lue sans IA : vérifie-la, puis valide.'
+            : 'Texte lu automatiquement : vérifie les ingrédients et les étapes.') + (item.image ? ' Photo jointe.' : '');
         } else if (kind === 'photo') {
           item.image = await Cuisine.shrinkImage(f);
           item.note = 'Photo jointe : recopie les ingrédients et les étapes en t\'aidant de l\'image.';
@@ -390,7 +406,7 @@
     function fileDetail(it) {
       if (it.status === 'lecture') return 'Lecture par l\'IA en cours…';
       if (it.status === 'echec') return it.note;
-      const parts = [it.fileName];
+      const parts = [it.fileName + (it.platform === 'texte' && it.image ? ' + photo' : '')];
       if (it.platform === 'texte' || it.aiFilled) {
         parts.push(plural(it.recipe.ingredients.length, 'ingrédient') + ', ' + plural(it.recipe.steps.length, 'étape'));
       }
