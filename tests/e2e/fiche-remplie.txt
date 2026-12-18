@@ -1,0 +1,20 @@
+// Fiche remplie (comme le ferait Muse)
+Titre : Gratin dauphinois
+Catégorie : Plat
+Saison : Automne, Hiver
+Repas : Soir
+Personnes : 4
+Préparation : 20 min
+Cuisson : 1 h
+Source : Mamie
+
+Ingrédients :
+- 1 kg de pommes de terre
+- 50 cl de crème
+
+Étapes :
+1. Éplucher et trancher les pommes de terre.
+2. Couvrir de crème et cuire 1 h à 180 °C.
+
+Notes :
+Se réchauffe très bien.

@@ -165,6 +165,7 @@
       </label>
       <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,text/plain" hidden>
       <p class="server-status" id="file-reader"></p>
+      <p class="meta" id="template-help">Pour importer sans IA, remplis la <a href="modele-recette.txt" download="modele-recette.txt" id="template-link">fiche recette modèle</a> (un fichier .txt par recette) et dépose-la ici : tous ses champs sont repris, saison et repas compris.</p>
       <ul class="found" id="file-list"></ul>
       <div class="actions" style="margin-top: 16px;">
         <button type="button" class="btn" id="file-clear" hidden>Tout retirer</button>
@@ -358,7 +359,11 @@
         const item = { origin: 'fichier', fileName: f.name, platform: kind, recipe: { title: nameOf(f) } };
         if (kind === 'texte') {
           item.recipe = Cuisine.parseRecipeText(await f.text());
-          item.note = 'Texte lu automatiquement : vérifie les ingrédients et les étapes.';
+          item.fromTemplate = Boolean(item.recipe.fromTemplate);
+          item.allYear = Boolean(item.recipe.allYear);
+          if (!item.recipe.title) item.recipe.title = nameOf(f);
+          item.note = item.fromTemplate ? 'Fiche recette lue sans IA : vérifie-la, puis valide.'
+            : 'Texte lu automatiquement : vérifie les ingrédients et les étapes.';
         } else if (kind === 'photo') {
           item.image = await Cuisine.shrinkImage(f);
           item.note = 'Photo jointe : recopie les ingrédients et les étapes en t\'aidant de l\'image.';
@@ -379,8 +384,10 @@
       if (it.platform === 'texte' || it.aiFilled) {
         parts.push(plural(it.recipe.ingredients.length, 'ingrédient') + ', ' + plural(it.recipe.steps.length, 'étape'));
       }
-      if (it.aiFilled) {
-        parts.push((it.allYear ? 'toute l\'année' : it.recipe.seasons.join(', ')) + ' · ' + (it.recipe.meals.length === 1 ? it.recipe.meals[0] : 'midi et soir'));
+      if (it.aiFilled || (it.fromTemplate && (it.allYear || it.recipe.seasons.length || it.recipe.meals.length))) {
+        const r = it.recipe;
+        parts.push((it.allYear ? 'toute l\'année' : r.seasons.length ? r.seasons.join(', ') : 'saison à choisir') + ' · ' +
+          (r.meals.length === 1 ? r.meals[0] : r.meals.length ? 'midi et soir' : (it.aiFilled ? 'midi et soir' : 'repas à choisir')));
       }
       return parts.join(' · ');
     }
