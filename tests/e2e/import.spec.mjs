@@ -10,7 +10,7 @@ const texte = path.join(here, 'recette-test.txt');
 async function fakeAi(page) {
   await page.route('**/api/lire-photo', route => route.request().method() === 'GET'
     ? route.fulfill({ json: { ok: true } })
-    : route.fulfill({ json: { recipe: { title: 'Tarte fine', category: 'Dessert', seasons: ['Automne'], allYear: false, meals: ['midi', 'soir'], servings: '6', prep: '20', cook: '30', ingredients: ['1 pâte feuilletée', '4 pommes'], steps: ['Étaler la pâte.', 'Cuire 30 min.'], notes: '' } } }));
+    : route.fulfill({ json: { modele: 'Haiku', recipe: { title: 'Tarte fine', category: 'Dessert', seasons: ['Automne'], allYear: false, meals: ['midi', 'soir'], servings: '6', prep: '20', cook: '30', ingredients: ['1 pâte feuilletée', '4 pommes'], steps: ['Étaler la pâte.', 'Cuire 30 min.'], notes: '' } } }));
 }
 
 export const tests = [
@@ -37,6 +37,7 @@ export const tests = [
     const pending = await api(b, 'GET', `/api/carnets/${carnet.id}/attente`);
     assert.deepEqual(pending.map(p => p.recipe.title).sort(), ['Tarte fine', 'Velouté de potiron']);
     const tarte = pending.find(p => p.recipe.title === 'Tarte fine');
+    assert.match(tarte.note, /lue par l'IA \(Haiku\)/);
     assert.equal(tarte.hasImage, true);
     await page.waitForFunction(() => [...document.querySelectorAll('.item img.thumb')].some(i => i.complete && i.naturalWidth > 0));
 

@@ -703,7 +703,7 @@ const Cuisine = (() => {
         if (img.ok) image = await shrinkImage(await img.blob());
       } catch (e) { image = ''; }
     }
-    return { recipe, image, season, ai: Boolean(data.ai), aiError: data.aiError || '', author: data.author || '', siteName: data.siteName || '', found: data.found || '' };
+    return { recipe, image, season, ai: Boolean(data.ai), aiModel: data.aiModel || '', aiError: data.aiError || '', author: data.author || '', siteName: data.siteName || '', found: data.found || '' };
   }
 
   // Remplit une recette en attente avec ce que le serveur a trouvé, sans écraser ce qui est déjà saisi.
@@ -731,7 +731,7 @@ const Cuisine = (() => {
       } catch (e) { /* la recette reste utilisable sans photo */ }
     }
     p.note = got.ai
-      ? 'Description de la publication rangée par l\'IA (ingrédients, étapes, notes, saison et repas) : vérifie-la avant de valider.'
+      ? 'Description de la publication rangée par l\'IA' + (got.aiModel ? ' (' + got.aiModel + ')' : '') + ' (ingrédients, étapes, notes, saison et repas) : vérifie-la avant de valider.'
       : got.found === 'recette'
         ? 'Recette récupérée automatiquement' + (got.siteName ? ' depuis ' + got.siteName : '') + ' : vérifie-la avant de valider.'
         : got.found === 'texte'
@@ -762,7 +762,8 @@ const Cuisine = (() => {
   });
 
   // Envoie la photo (agrandie jusqu'à 1600 px pour que le texte reste lisible) ou le PDF au serveur.
-  // Renvoie { recipe, allYear } au format de l'application, ou lève une erreur lisible.
+  // Renvoie { recipe, allYear, model } au format de l'application (model : nom du modèle Claude
+  // qui l'a lue), ou lève une erreur lisible.
   async function readRecipeFile(file) {
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     const data = isPdf ? await readAsDataUrl(file) : await shrinkImage(file, 1600);
@@ -775,7 +776,7 @@ const Cuisine = (() => {
     const out = await res.json().catch(() => ({}));
     if (!res.ok || !out.recipe) throw new Error(out.error || 'La lecture par l\'IA a échoué.');
     const { allYear, ...recipe } = out.recipe;
-    return { recipe, allYear };
+    return { recipe, allYear, model: out.modele || '' };
   }
 
   // ---- Données du carnet courant, gardées par le serveur (Cloudflare D1 pour les données, R2 pour les photos) ----
