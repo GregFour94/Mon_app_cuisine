@@ -351,11 +351,11 @@
       item.status = 'lecture';
       renderFiles();
       try {
-        const { recipe, allYear } = await Cuisine.readRecipeFile(file);
+        const { recipe, allYear, model } = await Cuisine.readRecipeFile(file);
         item.recipe = recipe;
         item.allYear = allYear;
         item.aiFilled = true;
-        item.note = 'Recette lue par l\'IA à partir ' + (item.platform === 'pdf' ? 'du PDF' : 'de la photo') + ' : vérifie-la, puis valide.';
+        item.note = 'Recette lue par l\'IA' + (model ? ' (' + model + ')' : '') + ' à partir ' + (item.platform === 'pdf' ? 'du PDF' : 'de la photo') + ' : vérifie-la, puis valide.';
         item.status = 'lue';
       } catch (e) {
         item.note = 'Lecture par l\'IA impossible : ' + e.message + ' Complète la recette à la main.';

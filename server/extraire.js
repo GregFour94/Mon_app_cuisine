@@ -4,7 +4,7 @@
 //   Quand la page ne donne que du texte (description d'une publication), l'IA le range
 //   en ingrédients, étapes et notes si la clé est configurée ; sinon le navigateur le découpe.
 import { checkUrl, extractRecipe } from './extraction.js';
-import { lectureDisponible, lireTexte } from './lecture-photo.js';
+import { lectureDisponible, lireTexte, nomModele } from './lecture-photo.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -28,9 +28,9 @@ export async function onRequestPost({ request, env }) {
   }
   if (result.found === 'texte' && lectureDisponible(env)) {
     try {
-      const recipe = await lireTexte(env, result.text, { site: result.siteName, auteur: result.author, titre: result.title });
+      const { recipe, model } = await lireTexte(env, result.text, { site: result.siteName, auteur: result.author, titre: result.title });
       // Le texte d'origine reste disponible pour le navigateur si l'IA n'a rien trouvé d'utile.
-      result = { ...result, ...recipe, title: recipe.title || result.title, found: 'recette', ai: true };
+      result = { ...result, ...recipe, title: recipe.title || result.title, found: 'recette', ai: true, aiModel: nomModele(model) };
     } catch (e) {
       result.aiError = e.message;
     }
