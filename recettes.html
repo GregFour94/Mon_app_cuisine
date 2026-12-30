@@ -120,7 +120,10 @@
     const form = document.getElementById('form');
     const notice = document.getElementById('notice');
     const fields = form.elements;
-    const editId = new URLSearchParams(location.search).get('id');
+    const params = new URLSearchParams(location.search);
+    const editId = params.get('id');
+    // Page où revenir après la modification : seulement une page connue (les menus), sinon le catalogue.
+    const backTo = params.get('retour') === 'menus' ? 'menus.html' : 'catalogue.html';
 
     Cuisine.CATEGORIES.forEach(c => fields.category.append(el('option', { value: c, textContent: c })));
     fields.category.value = 'Plat';
@@ -213,7 +216,7 @@
             image: editing.image
           });
           await savePhoto(saved.id);
-          location.href = 'catalogue.html';
+          location.href = backTo;
           return;
         }
         const recipes = await Cuisine.store.listRecipes();
@@ -276,6 +279,7 @@
           document.getElementById('page-title').replaceChildren('Modifier la ', el('span', { textContent: 'recette' }));
           document.getElementById('page-intro').textContent = editing.title;
           submit.textContent = 'Enregistrer les modifications';
+          document.getElementById('cancel').href = backTo;
           document.getElementById('cancel').hidden = false;
           document.getElementById('recent-section').hidden = true;
           fillForm(editing);
