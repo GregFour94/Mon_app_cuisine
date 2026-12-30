@@ -223,6 +223,163 @@ const Cuisine = (() => {
     return n + ' ' + word + (n > 1 ? 's' : '');
   }
 
+  // ---- Liste de courses ----
+  // Clé de regroupement d'un nom d'ingrédient : sans majuscules, accents ni pluriels, et sans les
+  // précisions (après une virgule, entre parenthèses, « en dés », « émincé »…). Deux noms qui donnent
+  // la même clé sont additionnés : « Pommes de terre, épluchées » et « pomme de terre ».
+  const PREPARATION = /^(emince|hache|rape|coupe|epluche|pele|cisele|concasse|fondu|ramolli|mou|tiede|egoutte|lave|finement|grossierement|frais|fraiche)(e|s|es)?$/;
+  function shoppingKey(name) {
+    let s = normalize(name).replace(/[’`]/g, "'").replace(/\([^)]*\)/g, ' ').split(/[,;:]/)[0];
+    s = s.replace(/\s(en|pour|a temperature|a la temperature)\s.*$/, '');
+    s = s.replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    const LEADING = /^(de |du |des |d'|la |le |les |l')\s*/;
+    while (LEADING.test(s)) s = s.replace(LEADING, '');
+    const words = s.split(' ').filter(Boolean);
+    return words
+      .filter((w, i) => i === 0 || !PREPARATION.test(w))
+      .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w))
+      .join(' ');
+  }
+
+  // Nom affiché : le nom tel qu'écrit, sans les précisions, avec une majuscule.
+  function shoppingName(name) {
+    const s = String(name || '').replace(/\([^)]*\)/g, ' ').split(/[,;:]/)[0]
+      .replace(/\s(pour|à température|à la température)\s.*$/i, '').replace(/\s+/g, ' ').trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // « sel, poivre » : deux ingrédients. Mais « oignon, émincé » ou « beurre, pour le moule » :
+  // un seul, la suite n'est qu'une précision (participe, « pour… », « en… »).
+  function shoppingParts(name) {
+    const parts = String(name || '').split(',').map(p => p.trim()).filter(Boolean);
+    const out = parts.slice(0, 1);
+    for (const p of parts.slice(1)) {
+      const first = p.split(/\s+/)[0];
+      const detail = /(é|ée|és|ées)$/i.test(first) || PREPARATION.test(normalize(first))
+        || /^(pour|en|à|a|au|aux|bien|selon|environ|facultatif|facultative|si|ou)$/i.test(first) || /\d/.test(p);
+      if (detail) break;
+      out.push(p);
+    }
+    return out;
+  }
+
+  // Unités converties pour pouvoir être additionnées : masses en g, volumes en ml.
+  const UNIT_BASE = { kg: ['g', 1000], g: ['g', 1], mg: ['g', 0.001], l: ['ml', 1000], dl: ['ml', 100], cl: ['ml', 10], ml: ['ml', 1] };
+  // Unités de mesure : on garde la quantité exacte. Tout le reste s'achète à la pièce
+  // (oignon, gousse, cube, sachet…) : arrondi au-dessus (½ poulet → 1).
+  const MEASURED = /^(g|ml|c\. à .+|cuillère|pincée|verre|tasse|bol|noix)$/;
+
+  // Commerces de la liste de courses, dans l'ordre du parcours. Tout ce qui n'est pas reconnu
+  // va au supermarché. Les mots sont comparés sans accents ni pluriels, mot entier.
+  const SHOPS = ['Boucher / charcutier', 'Poissonnier', 'Légumes', 'Fruits', 'Herbes', 'Épices', 'Supermarché'];
+  // Mots séparés par des virgules ; une expression (« pomme de terre ») compte comme un seul mot.
+  const SHOP_WORDS = [
+    ['Poissonnier', 'poisson, saumon, cabillaud, thon, colin, lieu, merlu, sole, dorade, daurade, bar, loup, maquereau, sardine, ' +
+      'truite, haddock, eglefin, morue, lotte, raie, turbot, fletan, merlan, rouget, anchois, crevette, gamba, moule, huitre, ' +
+      'coque, palourde, saint jacques, calamar, encornet, seiche, poulpe, crabe, homard, langoustine, langouste, bulot, ' +
+      'bigorneau, tourteau, fruit de mer'],
+    ['Boucher / charcutier', 'viande, boeuf, veau, porc, agneau, mouton, poulet, poule, dinde, canard, lapin, pintade, caille, ' +
+      'chapon, oie, magret, steak, bavette, entrecote, faux filet, filet mignon, cote, cotelette, escalope, roti, gigot, epaule, ' +
+      'jarret, joue, paleron, macreuse, onglet, hampe, tournedos, lardon, jambon, bacon, pancetta, chorizo, saucisse, saucisson, ' +
+      'merguez, chipolata, boudin, andouille, andouillette, rillette, terrine, pate de campagne, foie, rognon, poitrine, echine, ' +
+      'travers, cuisse, aiguillette, coppa, bresaola, speck, lard, gesier, chair a saucisse'],
+    ['Légumes', 'legume, pomme de terre, patate, carotte, poireau, oignon, echalote, ail, celeri, courgette, aubergine, poivron, ' +
+      'tomate, concombre, salade, laitue, mache, roquette, epinard, chou, brocoli, haricot vert, haricot, petits pois, navet, ' +
+      'radis, betterave, panais, topinambour, fenouil, artichaut, asperge, endive, blette, cresson, champignon, cepe, girolle, ' +
+      'potiron, potimarron, citrouille, courge, butternut, avocat, gingembre, oseille'],
+    ['Fruits', 'fruit, pomme, poire, banane, orange, citron, lime, clementine, mandarine, pamplemousse, fraise, framboise, ' +
+      'myrtille, mure, cassis, groseille, cerise, abricot, peche, nectarine, prune, mirabelle, quetsche, raisin, figue, kiwi, ' +
+      'ananas, mangue, melon, pasteque, grenade, litchi, kaki, rhubarbe, coing'],
+    ['Herbes', 'herbe, fines herbes, herbes de provence, bouquet garni, persil, basilic, laurier, origan, romarin, thym, ' +
+      'ciboulette, coriandre, menthe, aneth, cerfeuil, estragon, sauge, marjolaine, sarriette, citronnelle, verveine, liveche'],
+    ['Épices', 'epice, quatre epices, cumin, piment, paprika, poivre, baie rose, muscade, cannelle, curcuma, curry, safran, ' +
+      'cardamome, clou de girofle, girofle, anis, anis etoile, badiane, vanille, gingembre en poudre, gingembre moulu, ' +
+      'coriandre en poudre, coriandre moulue, graines de coriandre, ras el hanout, garam masala, colombo, tandoori, cayenne, ' +
+      'espelette, fenugrec, sumac, zaatar, carvi, fenouil en grains, graines de fenouil, cinq epices, mélange d epices']
+  ];
+  // Au supermarché, même si le mot évoque un produit frais : ce qui est préparé ou en bouteille
+  // (« sauce au poivre », « bouillon aux herbes »)…
+  const SUPER_WORDS = 'jus, confiture, sirop, coulis, concentre, lait de coco, huile, vinaigre, bouillon, fond, graisse, sauce, ' +
+    'extrait, arome, compote, puree, surimi, sucre vanille, tomate pelee, pois chiche, lentille, haricot blanc, haricot rouge, flageolet';
+  // … et ce qui est en conserve, sec ou surgelé — sauf les herbes et les épices (« origan séché », « cumin en poudre »).
+  const FORM_WORDS = 'boite, conserve, bocal, surgele, surgelee, seche, sechee, sec, poudre, moulu, moulue, grain, graine';
+  // Mots sans accents ni pluriels (« Pommes de Terre » → pomme de terre).
+  const shopWords = text => normalize(text).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+    .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w));
+  const toTerms = words => words.split(',').map(t => ' ' + shopWords(t).join(' ') + ' ');
+  const SHOP_TERMS = SHOP_WORDS.map(([shop, words]) => [shop, toTerms(words)]);
+  const SUPER_TERMS = toTerms(SUPER_WORDS);
+  const FORM_TERMS = toTerms(FORM_WORDS);
+
+  // Commerce d'un ingrédient. Dans chaque cas, l'expression la plus longue l'emporte :
+  // « pomme de terre » (légumes) plutôt que « pomme » (fruits), « coriandre en poudre » (épices) plutôt que « coriandre ».
+  function shopOf(name) {
+    const text = ' ' + shopWords(name).join(' ') + ' ';
+    const longest = terms => terms.filter(t => text.includes(t)).sort((a, b) => b.length - a.length)[0] || '';
+    if (longest(SUPER_TERMS)) return 'Supermarché';
+    const best = shops => shops.map(([shop, terms]) => [shop, longest(terms)]).filter(x => x[1])
+      .sort((a, b) => b[1].length - a[1].length)[0];
+    const spice = best(SHOP_TERMS.filter(([shop]) => shop === 'Herbes' || shop === 'Épices'));
+    if (spice) return spice[0];
+    if (longest(FORM_TERMS)) return 'Supermarché';
+    const fresh = best(SHOP_TERMS.filter(([shop]) => shop !== 'Herbes' && shop !== 'Épices'));
+    return fresh ? fresh[0] : 'Supermarché';
+  }
+
+  // Ce qu'on a toujours à la maison : l'eau (mais pas « eau de fleur d'oranger »), l'huile, le sel
+  // (« gros sel » aussi, mais pas « fleur de sel ») et le poivre (mais pas « poivre de Sichuan »).
+  const SPECIAL_PEPPER = ['sichuan', 'timut', 'long', 'cubebe', 'rose'];
+  function alwaysAtHome(name) {
+    const w = shopWords(name);
+    return w[0] === 'huile' || (w[0] === 'eau' && !w.includes('de')) || w[0] === 'sel' || (w[0] === 'gro' && w[1] === 'sel')
+      || (w[0] === 'poivre' && !w.some(x => SPECIAL_PEPPER.includes(x)));
+  }
+
+  // Liste de courses de plusieurs menus validés. Chaque recette du menu compte pour ses portions :
+  // une recette pour 4 prévue pour 2 portions compte pour moitié. Renvoie
+  // { items: [{ key, name, amount, shop, recipes }], missing: [titres supprimés], unscaled: [titres sans nombre de personnes],
+  // skipped: [eau, huile… non affichés] }.
+  function shoppingList(menus, recipes) {
+    const byId = new Map(recipes.map(r => [r.id, r]));
+    const groups = new Map();
+    const missing = new Set();
+    const unscaled = new Set();
+    const skipped = new Set();
+    menus.forEach(menu => (menu.items || []).forEach(it => {
+      const r = byId.get(it.recipeId);
+      if (!r) { missing.add(it.title || 'Recette supprimée'); return; }
+      const base = parseFloat(String(r.servings || '').replace(',', '.')) || 0;
+      if (!base) unscaled.add(r.title);
+      const factor = base && it.servings ? it.servings / base : 1;
+      (r.ingredients || []).forEach(ing => shoppingParts(ing.name || ing.text).forEach((part, n) => {
+        const key = shoppingKey(part);
+        if (!key) return;
+        if (alwaysAtHome(part)) { skipped.add(shoppingName(part)); return; }
+        let g = groups.get(key);
+        if (!g) { g = { key, names: new Map(), shops: new Map(), amounts: new Map(), recipes: new Set() }; groups.set(key, g); }
+        const shown = shoppingName(part);
+        g.names.set(shown, (g.names.get(shown) || 0) + 1);
+        g.shops.set(shopOf(part), (g.shops.get(shopOf(part)) || 0) + 1);
+        g.recipes.add(r.title);
+        // La quantité ne vaut que pour le premier ingrédient de la ligne.
+        if (n > 0 || ing.quantity === null || ing.quantity === undefined) return;
+        const [unit, mult] = UNIT_BASE[ing.unit] || [ing.unit || '', 1];
+        g.amounts.set(unit, (g.amounts.get(unit) || 0) + ing.quantity * factor * mult);
+      }));
+    }));
+    const items = [...groups.values()].map(g => {
+      // Le nom le plus souvent écrit, et à égalité le plus court.
+      const name = [...g.names.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
+      const amount = [...g.amounts.entries()]
+        .map(([unit, q]) => ingredientAmount({ quantity: MEASURED.test(unit) ? q : Math.ceil(q - 1e-9), unit }))
+        .join(' + ');
+      // Le commerce le plus souvent trouvé pour ce nom (« thon » frais ou « thon en boîte »).
+      const shop = [...g.shops.entries()].sort((a, b) => b[1] - a[1] || SHOPS.indexOf(a[0]) - SHOPS.indexOf(b[0]))[0][0];
+      return { key: g.key, name, amount, shop, recipes: [...g.recipes].sort((a, b) => a.localeCompare(b, 'fr')) };
+    }).sort((a, b) => a.key.localeCompare(b.key, 'fr'));
+    return { items, missing: [...missing], unscaled: [...unscaled], skipped: [...skipped].sort((a, b) => a.localeCompare(b, 'fr')) };
+  }
+
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     Object.assign(node, props);
@@ -1058,6 +1215,6 @@ const Cuisine = (() => {
     pendingMissing, getImportMode, saveImportMode,
     platformOf, platformLabel, titleFromUrl, parseRecipeText, parseSocialExport, shrinkImage,
     seasonOf, fitsSeason, fitsMeal, seasonsLabel, mealsLabel, totalTime, nextMonday, isoDate, parseIsoDate, formatDate,
-    plural, el, recipeDetail
+    plural, el, recipeDetail, shoppingKey, shoppingList, SHOPS, shopOf
   };
 })();

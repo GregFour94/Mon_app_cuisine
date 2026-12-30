@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const pages = ['index', 'recettes', 'importer', 'validation', 'menus', 'catalogue', 'historique', 'carnets'];
+const pages = ['index', 'recettes', 'importer', 'validation', 'menus', 'courses', 'catalogue', 'historique', 'carnets'];
 
 export const tests = [
   ['toutes les pages tiennent sur un téléphone (390 px), sans défilement horizontal', async ({ pageAs, api }) => {

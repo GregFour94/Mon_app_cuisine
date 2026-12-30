@@ -302,7 +302,7 @@
     @keyframes rise { from { opacity: 0.2; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
     /* Liens vers les pages de l'espace cuisine */
-    .spaces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .spaces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
     .space {
       position: relative;
       min-width: 0;
@@ -406,6 +406,7 @@
           <li><a href="recettes.html">Enregistrer</a></li>
           <li><a href="importer.html">Importer</a></li>
           <li><a href="menus.html">Menus</a></li>
+          <li><a href="courses.html">Courses</a></li>
           <li><a href="catalogue.html">Mes recettes</a></li>
           <li><a href="historique.html">Historique</a></li>
           <li><a href="carnets.html">Carnets</a></li>
@@ -469,6 +470,14 @@
             </span>
             <h3>Menus de la semaine</h3>
             <p>Composer le menu de la semaine à venir à partir de mes recettes.</p>
+            <span class="space-go" aria-hidden="true">→</span>
+          </a>
+          <a class="space" href="courses.html">
+            <span class="space-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+            </span>
+            <h3>Liste de courses</h3>
+            <p>Additionner les ingrédients des menus validés.</p>
             <span class="space-go" aria-hidden="true">→</span>
           </a>
           <a class="space" href="catalogue.html">

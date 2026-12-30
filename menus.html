@@ -78,6 +78,7 @@
       <a href="importer.html">Importer</a>
       <a href="validation.html">À valider</a>
       <a href="menus.html" aria-current="page">Menus de la semaine</a>
+      <a href="courses.html">Liste de courses</a>
       <a href="catalogue.html">Toutes mes recettes</a>
       <a href="historique.html">Historique</a>
       <a href="carnets.html">Carnets</a>
@@ -564,7 +565,8 @@
         await persistDraft();
         refreshHeads();
         w.q('.result-title').textContent = 'Menu de la semaine du ' + Cuisine.formatDate(Cuisine.parseIsoDate(d.weekStart), { day: 'numeric', month: 'long', year: 'numeric' }) + ' validé';
-        showNotice(w, 'ok', 'Menu validé ! ', el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
+        showNotice(w, 'ok', 'Menu validé ! ', el('a', { href: 'courses.html', textContent: 'Faire la liste de courses' }), ' · ',
+          el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
       } catch (err) {
         showNotice(w, 'warn', 'Le menu n\'a pas pu être validé : ' + err.message);
         button.disabled = false;
