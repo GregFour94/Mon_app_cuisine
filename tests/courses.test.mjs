@@ -28,8 +28,8 @@ const recipe = (id, title, servings, ingredients) => cleanRecipe({ id, title, se
 test('additionne les quantités, convertit les unités et tient compte des portions', () => {
   const recipes = [
     recipe('a', 'Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', 'sel, poivre']),
-    recipe('b', 'Soupe', '2', ['300 g de pomme de terre, épluchées', '1 oignon émincé', '20 cl de crème fraîche', '1 c. à soupe d\'huile']),
-    recipe('c', 'Salade', '', ['1 oignon rouge', '2 c. à soupe d\'huile'])
+    recipe('b', 'Soupe', '2', ['300 g de pomme de terre, épluchées', '1 oignon émincé', '20 cl de crème fraîche', '1 c. à soupe de moutarde']),
+    recipe('c', 'Salade', '', ['1 oignon rouge', '2 c. à soupe de moutarde'])
   ];
   const menus = [
     { items: [{ recipeId: 'a', servings: 2 }, { recipeId: 'b', servings: 2 }] },
@@ -44,7 +44,7 @@ test('additionne les quantités, convertit les unités et tient compte des porti
   assert.equal(get('oignon').amount, '2');
   assert.equal(get('oignon r').amount, '1');
   // Pas de nombre de personnes : quantités de la recette telles quelles.
-  assert.equal(get('huile').amount, '3 c. à soupe');
+  assert.equal(get('moutarde').amount, '3 c. à soupe');
   assert.equal(get('sel').amount, '');
   assert.deepEqual(missing, ['Tarte effacée']);
   assert.deepEqual(unscaled, ['Salade']);
@@ -70,13 +70,13 @@ test('« sel, poivre » donne deux articles ; une précision après la virgule e
 });
 
 test('ce qui s\'achète à la pièce est arrondi au-dessus ; les mesures restent exactes', () => {
-  const recipes = [recipe('a', 'Quiche', '6', ['1 pâte brisée', '3 œufs', '2 gousses d\'ail', '1 c. à soupe d\'huile', '200 g de lardons'])];
+  const recipes = [recipe('a', 'Quiche', '6', ['1 pâte brisée', '3 œufs', '2 gousses d\'ail', '1 c. à soupe de miel', '200 g de lardons'])];
   const { items } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
   const get = n => items.find(i => i.name.startsWith(n)).amount;
   assert.equal(get('Pâte'), '1');
   assert.equal(get('Œufs'), '1');
   assert.equal(get('Ail'), '1 gousse');
-  assert.equal(get('Huile'), '⅓ c. à soupe');
+  assert.equal(get('Miel'), '⅓ c. à soupe');
   assert.equal(get('Lardons'), '65 g');
 });
 
@@ -85,10 +85,23 @@ test('rangement par commerce, y compris les pièges (pomme de terre, conserves, 
   const cases = {
     'Boucher / charcutier': ['lardons', 'blancs de poulet', 'viande hachée', 'côtes de porc', 'magret de canard', 'pâté de campagne'],
     Poissonnier: ['filet de saumon', 'thon', 'crevettes', 'noix de Saint-Jacques', 'fruits de mer', 'bar'],
-    Légumes: ['pommes de terre', 'oignon rouge', 'gousses d\'ail', 'persil', 'haricots verts', 'gingembre frais', 'chou-fleur'],
+    Légumes: ['pommes de terre', 'oignon rouge', 'gousses d\'ail', 'haricots verts', 'gingembre frais', 'chou-fleur', 'poivron'],
     Fruits: ['pommes', 'citron', 'zeste de citron', 'pêches', 'mangue'],
-    Supermarché: ['thon en boîte', 'bouillon de poulet', 'jus de citron', 'lait de coco', 'huile d\'olive', 'tomates séchées',
-      'raisins secs', 'pois chiches', 'gingembre en poudre', 'fond de veau', 'crème fraîche', 'farine', 'œufs', 'barre de chocolat']
+    Herbes: ['persil', 'basilic frais', 'bouquet garni', 'feuilles de laurier', 'origan séché', 'romarin', 'thym', 'herbes de Provence',
+      'coriandre fraîche', 'ciboulette'],
+    Épices: ['cumin', 'cumin en poudre', 'piment d\'Espelette', 'paprika fumé', 'poivre', 'noix de muscade', 'cannelle', 'curry',
+      'gingembre en poudre', 'coriandre en poudre', 'clous de girofle', 'ras el hanout'],
+    Supermarché: ['thon en boîte', 'bouillon de poulet', 'jus de citron', 'lait de coco', 'tomates séchées', 'raisins secs',
+      'pois chiches', 'fond de veau', 'crème fraîche', 'farine', 'œufs', 'barre de chocolat', 'sauce au poivre',
+      'bouillon aux herbes', 'sel', 'sucre vanillé']
   };
   for (const [shop, names] of Object.entries(cases)) names.forEach(n => assert.equal(shopOf(n), shop, n));
+});
+
+test('l\'eau et l\'huile ne sont pas dans la liste, mais l\'eau de fleur d\'oranger oui', () => {
+  const recipes = [recipe('a', 'A', '2', ['50 cl d\'eau', '20 cl d\'eau tiède', '2 c. à soupe d\'huile d\'olive', 'huile de tournesol',
+    '1 c. à soupe d\'eau de fleur d\'oranger', '200 g de farine'])];
+  const { items, skipped } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
+  assert.deepEqual(items.map(i => i.name), ['Eau de fleur d\'oranger', 'Farine']);
+  assert.deepEqual(skipped, ['Eau', 'Eau tiède', 'Huile d\'olive', 'Huile de tournesol']);
 });

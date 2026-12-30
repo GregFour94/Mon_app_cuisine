@@ -271,13 +271,9 @@ const Cuisine = (() => {
 
   // Commerces de la liste de courses, dans l'ordre du parcours. Tout ce qui n'est pas reconnu
   // va au supermarché. Les mots sont comparés sans accents ni pluriels, mot entier.
-  const SHOPS = ['Boucher / charcutier', 'Poissonnier', 'Légumes', 'Fruits', 'Supermarché'];
+  const SHOPS = ['Boucher / charcutier', 'Poissonnier', 'Légumes', 'Fruits', 'Herbes', 'Épices', 'Supermarché'];
   // Mots séparés par des virgules ; une expression (« pomme de terre ») compte comme un seul mot.
   const SHOP_WORDS = [
-    // Ce qui s'achète en conserve, sec, surgelé ou en bouteille, même si le mot évoque un produit frais.
-    ['Supermarché', 'boite, conserve, bocal, surgele, surgelee, seche, sechee, sec, jus, confiture, sirop, coulis, concentre, ' +
-      'poudre, lait de coco, huile, vinaigre, bouillon, fond, graisse, sauce, extrait, arome, compote, puree, surimi, ' +
-      'tomate pelee, pois chiche, lentille, haricot blanc, haricot rouge, flageolet, origan, herbe de provence'],
     ['Poissonnier', 'poisson, saumon, cabillaud, thon, colin, lieu, merlu, sole, dorade, daurade, bar, loup, maquereau, sardine, ' +
       'truite, haddock, eglefin, morue, lotte, raie, turbot, fletan, merlan, rouget, anchois, crevette, gamba, moule, huitre, ' +
       'coque, palourde, saint jacques, calamar, encornet, seiche, poulpe, crabe, homard, langoustine, langouste, bulot, ' +
@@ -290,39 +286,62 @@ const Cuisine = (() => {
     ['Légumes', 'legume, pomme de terre, patate, carotte, poireau, oignon, echalote, ail, celeri, courgette, aubergine, poivron, ' +
       'tomate, concombre, salade, laitue, mache, roquette, epinard, chou, brocoli, haricot vert, haricot, petits pois, navet, ' +
       'radis, betterave, panais, topinambour, fenouil, artichaut, asperge, endive, blette, cresson, champignon, cepe, girolle, ' +
-      'potiron, potimarron, citrouille, courge, butternut, avocat, gingembre, piment, persil, ciboulette, coriandre, basilic, ' +
-      'menthe, aneth, cerfeuil, estragon, thym, romarin, laurier, sauge'],
+      'potiron, potimarron, citrouille, courge, butternut, avocat, gingembre, oseille'],
     ['Fruits', 'fruit, pomme, poire, banane, orange, citron, lime, clementine, mandarine, pamplemousse, fraise, framboise, ' +
       'myrtille, mure, cassis, groseille, cerise, abricot, peche, nectarine, prune, mirabelle, quetsche, raisin, figue, kiwi, ' +
-      'ananas, mangue, melon, pasteque, grenade, litchi, kaki, rhubarbe, coing']
+      'ananas, mangue, melon, pasteque, grenade, litchi, kaki, rhubarbe, coing'],
+    ['Herbes', 'herbe, fines herbes, herbes de provence, bouquet garni, persil, basilic, laurier, origan, romarin, thym, ' +
+      'ciboulette, coriandre, menthe, aneth, cerfeuil, estragon, sauge, marjolaine, sarriette, citronnelle, verveine, liveche'],
+    ['Épices', 'epice, quatre epices, cumin, piment, paprika, poivre, baie rose, muscade, cannelle, curcuma, curry, safran, ' +
+      'cardamome, clou de girofle, girofle, anis, anis etoile, badiane, vanille, gingembre en poudre, gingembre moulu, ' +
+      'coriandre en poudre, coriandre moulue, graines de coriandre, ras el hanout, garam masala, colombo, tandoori, cayenne, ' +
+      'espelette, fenugrec, sumac, zaatar, carvi, fenouil en grains, graines de fenouil, cinq epices, mélange d epices']
   ];
+  // Au supermarché, même si le mot évoque un produit frais : ce qui est préparé ou en bouteille
+  // (« sauce au poivre », « bouillon aux herbes »)…
+  const SUPER_WORDS = 'jus, confiture, sirop, coulis, concentre, lait de coco, huile, vinaigre, bouillon, fond, graisse, sauce, ' +
+    'extrait, arome, compote, puree, surimi, sucre vanille, tomate pelee, pois chiche, lentille, haricot blanc, haricot rouge, flageolet';
+  // … et ce qui est en conserve, sec ou surgelé — sauf les herbes et les épices (« origan séché », « cumin en poudre »).
+  const FORM_WORDS = 'boite, conserve, bocal, surgele, surgelee, seche, sechee, sec, poudre, moulu, moulue, grain, graine';
   // Mots sans accents ni pluriels (« Pommes de Terre » → pomme de terre).
   const shopWords = text => normalize(text).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w));
-  const SHOP_TERMS = SHOP_WORDS.map(([shop, words]) => [shop, words.split(',').map(t => ' ' + shopWords(t).join(' ') + ' ')]);
+  const toTerms = words => words.split(',').map(t => ' ' + shopWords(t).join(' ') + ' ');
+  const SHOP_TERMS = SHOP_WORDS.map(([shop, words]) => [shop, toTerms(words)]);
+  const SUPER_TERMS = toTerms(SUPER_WORDS);
+  const FORM_TERMS = toTerms(FORM_WORDS);
 
-  // Commerce d'un ingrédient. Les exceptions du supermarché (conserve, sec…) passent avant tout ;
-  // sinon l'expression la plus longue l'emporte : « pomme de terre » (légumes) plutôt que « pomme » (fruits).
+  // Commerce d'un ingrédient. Dans chaque cas, l'expression la plus longue l'emporte :
+  // « pomme de terre » (légumes) plutôt que « pomme » (fruits), « coriandre en poudre » (épices) plutôt que « coriandre ».
   function shopOf(name) {
     const text = ' ' + shopWords(name).join(' ') + ' ';
-    let best = null;
-    for (const [shop, terms] of SHOP_TERMS) {
-      const found = terms.filter(t => text.includes(t)).sort((a, b) => b.length - a.length)[0];
-      if (!found) continue;
-      if (shop === 'Supermarché') return shop;
-      if (!best || found.length > best[1].length) best = [shop, found];
-    }
-    return best ? best[0] : 'Supermarché';
+    const longest = terms => terms.filter(t => text.includes(t)).sort((a, b) => b.length - a.length)[0] || '';
+    if (longest(SUPER_TERMS)) return 'Supermarché';
+    const best = shops => shops.map(([shop, terms]) => [shop, longest(terms)]).filter(x => x[1])
+      .sort((a, b) => b[1].length - a[1].length)[0];
+    const spice = best(SHOP_TERMS.filter(([shop]) => shop === 'Herbes' || shop === 'Épices'));
+    if (spice) return spice[0];
+    if (longest(FORM_TERMS)) return 'Supermarché';
+    const fresh = best(SHOP_TERMS.filter(([shop]) => shop !== 'Herbes' && shop !== 'Épices'));
+    return fresh ? fresh[0] : 'Supermarché';
+  }
+
+  // Ce qu'on a toujours à la maison : l'eau (mais pas « eau de fleur d'oranger ») et l'huile.
+  function alwaysAtHome(name) {
+    const w = shopWords(name);
+    return w[0] === 'huile' || (w[0] === 'eau' && !w.includes('de'));
   }
 
   // Liste de courses de plusieurs menus validés. Chaque recette du menu compte pour ses portions :
   // une recette pour 4 prévue pour 2 portions compte pour moitié. Renvoie
-  // { items: [{ key, name, amount, recipes }], missing: [titres supprimés], unscaled: [titres sans nombre de personnes] }.
+  // { items: [{ key, name, amount, shop, recipes }], missing: [titres supprimés], unscaled: [titres sans nombre de personnes],
+  // skipped: [eau, huile… non affichés] }.
   function shoppingList(menus, recipes) {
     const byId = new Map(recipes.map(r => [r.id, r]));
     const groups = new Map();
     const missing = new Set();
     const unscaled = new Set();
+    const skipped = new Set();
     menus.forEach(menu => (menu.items || []).forEach(it => {
       const r = byId.get(it.recipeId);
       if (!r) { missing.add(it.title || 'Recette supprimée'); return; }
@@ -332,6 +351,7 @@ const Cuisine = (() => {
       (r.ingredients || []).forEach(ing => shoppingParts(ing.name || ing.text).forEach((part, n) => {
         const key = shoppingKey(part);
         if (!key) return;
+        if (alwaysAtHome(part)) { skipped.add(shoppingName(part)); return; }
         let g = groups.get(key);
         if (!g) { g = { key, names: new Map(), shops: new Map(), amounts: new Map(), recipes: new Set() }; groups.set(key, g); }
         const shown = shoppingName(part);
@@ -354,7 +374,7 @@ const Cuisine = (() => {
       const shop = [...g.shops.entries()].sort((a, b) => b[1] - a[1] || SHOPS.indexOf(a[0]) - SHOPS.indexOf(b[0]))[0][0];
       return { key: g.key, name, amount, shop, recipes: [...g.recipes].sort((a, b) => a.localeCompare(b, 'fr')) };
     }).sort((a, b) => a.key.localeCompare(b.key, 'fr'));
-    return { items, missing: [...missing], unscaled: [...unscaled] };
+    return { items, missing: [...missing], unscaled: [...unscaled], skipped: [...skipped].sort((a, b) => a.localeCompare(b, 'fr')) };
   }
 
   function el(tag, props = {}, children = []) {

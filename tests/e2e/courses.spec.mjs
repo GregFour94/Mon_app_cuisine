@@ -15,7 +15,7 @@ export const tests = [
     const user = 'courses@x.fr';
     const id = (await api(user, 'GET', '/api/moi')).carnets[0].id;
     const add = (title, servings, ingredients) => api(user, 'POST', `/api/carnets/${id}/recettes`, { title, category: 'Plat', servings, ingredients, steps: [] });
-    const gratin = await add('Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', '200 g de lardons']);
+    const gratin = await add('Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', '200 g de lardons', '10 cl d\'eau', '1 c. à soupe d\'huile']);
     const soupe = await add('Soupe', '2', ['300 g de pommes de terre, épluchées', '1 oignon émincé', 'sel']);
     const vieux = await add('Vieille tarte', '4', ['1 pâte brisée']);
     const menu = (weekStart, items) => api(user, 'POST', `/api/carnets/${id}/menus`, { weekStart, season: 'Hiver', items });
@@ -44,6 +44,8 @@ export const tests = [
     // Rangés par commerce, dans l'ordre du parcours.
     assert.deepEqual(await page.locator('.shop-section').evaluateAll(s => s.map(x => x.dataset.shop)), ['Boucher / charcutier', 'Légumes', 'Supermarché']);
     assert.equal(await page.locator('[data-shop="Légumes"] li').count(), 2);
+    // L'eau et l'huile ne sont pas dans la liste.
+    assert.equal(await page.locator('#skipped').textContent(), 'Pas dans la liste, tu en as toujours : eau, huile.');
 
     // Cocher un article : il reste coché après rechargement.
     await line('Sel').locator('input').check();

@@ -85,6 +85,7 @@
       <div class="panel">
         <div id="list"></div>
         <p class="meta" id="count" style="margin-top: 14px;"></p>
+        <p class="meta" id="skipped" hidden></p>
         <div class="actions" style="margin-top: 14px;">
           <button type="button" class="btn" id="refresh">Mettre à jour la liste</button>
           <button type="button" class="btn" id="uncheck">Tout décocher</button>
@@ -191,6 +192,9 @@
       if (result.missing.length) notes.push(el('p', { className: 'notice warn', style: 'margin-bottom: 10px;',
         textContent: 'Recettes supprimées depuis, non comptées : ' + result.missing.join(', ') + '.' }));
       $('notice').replaceChildren(...notes);
+      // L'eau et l'huile ne sont pas dans la liste : on les a toujours.
+      $('skipped').hidden = !result.skipped.length;
+      $('skipped').textContent = 'Pas dans la liste, tu en as toujours : ' + result.skipped.join(', ').toLowerCase() + '.';
       const list = $('list');
       list.replaceChildren();
       if (!items.length) {
