@@ -16,18 +16,18 @@ export const tests = [
       await route.continue();
     });
     await page.goto('/menus.html');
-    await page.locator('#available', { hasText: 'recettes de ta base' }).waitFor();
+    await page.locator('.available', { hasText: 'recettes de ta base' }).waitFor();
     await page.fill('input[name=midi]', '1');
     await page.fill('input[name=soir]', '1');
     await page.click('button[type=submit]');
     await page.locator('.slot').first().waitFor();
     for (let i = 0; i < 3; i++) await page.locator('.slot .btn', { hasText: 'Changer' }).first().click();
     await page.waitForTimeout(2000);
-    assert.equal(await page.locator('#notice', { hasText: 'entre-temps' }).count(), 0);
+    assert.equal(await page.locator('#page-notice', { hasText: 'entre-temps' }).count(), 0);
     const shown = await page.locator('.slot .name').allTextContents();
     const recipes = await api(user, 'GET', `/api/carnets/${id}/recettes`);
     const draft = await api(user, 'GET', `/api/carnets/${id}/brouillon`);
-    const saved = draft.data.items.map(it => recipes.find(r => r.id === it.recipeId).title);
+    const saved = draft.data.weeks[0].items.map(it => recipes.find(r => r.id === it.recipeId).title);
     assert.deepEqual(saved, shown);
     assert.deepEqual(page.errors, []);
   }],

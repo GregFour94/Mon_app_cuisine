@@ -30,7 +30,13 @@
       .slot { grid-template-columns: 24px 1fr auto; }
       .slot .serv { grid-column: 2; }
     }
-    #available { margin-top: 4px; }
+    .available { margin-top: 4px; }
+
+    /* Plusieurs semaines : un bloc par semaine, les unes sous les autres */
+    .week + .week { margin-top: 36px; padding-top: 28px; border-top: 2px dashed var(--border); }
+    .week-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .week.validated .params-panel, .week.validated .result-panel { display: none; }
+    .add-week { margin-top: 28px; display: grid; justify-items: start; gap: 6px; }
 
     /* Choix des repas à prévoir : un bloc par repas, qu'on active ou non */
     .meal-plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -72,74 +78,89 @@
 
   <header class="container">
     <h1>Mes menus de la <span>semaine</span></h1>
-    <p>Compose le menu de la semaine à venir à partir de tes recettes enregistrées.</p>
+    <p>Compose les menus des semaines à venir à partir de tes recettes enregistrées.</p>
   </header>
 
   <main class="container">
-    <section>
-      <h2>Paramètres</h2>
-      <div class="panel">
-        <form id="params">
-          <div class="row">
-            <label>Semaine du
-              <input type="date" name="week" required>
-            </label>
-            <label>Saison
-              <select name="season"></select>
-            </label>
-          </div>
-          <fieldset>
-            <legend>Repas à prévoir <small>— seules les recettes prévues pour ce repas sont proposées</small></legend>
-            <div class="meal-plans">
-              <div class="meal-plan">
-                <label class="meal-toggle"><input type="checkbox" name="useMidi" checked> Midi <small id="avail-midi"></small></label>
-                <div class="meal-fields">
-                  <label>Recettes
-                    <input type="number" name="midi" min="1" max="14" value="5" required>
-                  </label>
-                  <label>Portions par recette
-                    <input type="number" name="servMidi" min="1" max="50" value="2" required>
-                  </label>
-                </div>
-              </div>
-              <div class="meal-plan">
-                <label class="meal-toggle"><input type="checkbox" name="useSoir" checked> Soir <small id="avail-soir"></small></label>
-                <div class="meal-fields">
-                  <label>Recettes
-                    <input type="number" name="soir" min="1" max="14" value="7" required>
-                  </label>
-                  <label>Portions par recette
-                    <input type="number" name="servSoir" min="1" max="50" value="2" required>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Catégories à utiliser</legend>
-            <div class="checks" id="categories"></div>
-          </fieldset>
-          <p class="meta" id="available"></p>
-          <div class="actions">
-            <button type="submit" class="btn primary">Générer le menu</button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <section id="result-section" hidden>
-      <h2 id="result-title">Menu</h2>
-      <div id="notice"></div>
-      <div class="panel" id="result-panel">
-        <div id="result"></div>
-        <p class="meta" id="totals" style="margin-top: 16px;"></p>
-        <div class="actions" style="margin-top: 16px;">
-          <button class="btn" id="regenerate">Tout régénérer</button>
-          <button class="btn primary" id="validate">Valider ce menu</button>
-        </div>
-      </div>
-    </section>
+    <div id="page-notice"></div>
+    <div id="weeks"></div>
+    <div class="add-week">
+      <button type="button" class="btn" id="add-week" disabled>+ Ajouter une semaine</button>
+      <p class="meta">La nouvelle semaine reprend les réglages de la précédente, sept jours plus tard.</p>
+    </div>
   </main>
+
+  <!-- Modèle d'une semaine : copié pour chaque semaine affichée. -->
+  <template id="week-template">
+    <article class="week">
+      <section>
+        <div class="week-head">
+          <h2 class="week-name">Semaine 1</h2>
+          <button type="button" class="btn small danger remove-week" hidden>Retirer cette semaine</button>
+        </div>
+        <div class="panel params-panel">
+          <form class="params">
+            <div class="row">
+              <label>Semaine du
+                <input type="date" name="week" required>
+              </label>
+              <label>Saison
+                <select name="season"></select>
+              </label>
+            </div>
+            <fieldset>
+              <legend>Repas à prévoir <small>— seules les recettes prévues pour ce repas sont proposées</small></legend>
+              <div class="meal-plans">
+                <div class="meal-plan">
+                  <label class="meal-toggle"><input type="checkbox" name="useMidi" checked> Midi <small data-avail="midi"></small></label>
+                  <div class="meal-fields">
+                    <label>Recettes
+                      <input type="number" name="midi" min="1" max="14" value="5" required>
+                    </label>
+                    <label>Portions par recette
+                      <input type="number" name="servMidi" min="1" max="50" value="2" required>
+                    </label>
+                  </div>
+                </div>
+                <div class="meal-plan">
+                  <label class="meal-toggle"><input type="checkbox" name="useSoir" checked> Soir <small data-avail="soir"></small></label>
+                  <div class="meal-fields">
+                    <label>Recettes
+                      <input type="number" name="soir" min="1" max="14" value="7" required>
+                    </label>
+                    <label>Portions par recette
+                      <input type="number" name="servSoir" min="1" max="50" value="2" required>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Catégories à utiliser</legend>
+              <div class="checks categories"></div>
+            </fieldset>
+            <p class="meta available"></p>
+            <div class="actions">
+              <button type="submit" class="btn primary generate">Générer le menu</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="result-section" hidden>
+        <h2 class="result-title">Menu</h2>
+        <div class="notice-box"></div>
+        <div class="panel result-panel">
+          <div class="result"></div>
+          <p class="meta totals" style="margin-top: 16px;"></p>
+          <div class="actions" style="margin-top: 16px;">
+            <button type="button" class="btn regenerate">Tout régénérer</button>
+            <button type="button" class="btn primary validate">Valider ce menu</button>
+          </div>
+        </div>
+      </section>
+    </article>
+  </template>
 
   <footer>
     <div class="container">© Mon App Cuisine · Fait avec soin, et un peu de beurre.</div>
@@ -156,16 +177,30 @@
   <script>
     const { el } = Cuisine;
     const $ = id => document.getElementById(id);
-    const form = $('params');
-    const f = form.elements;
-    let draft = null; // { weekStart, season, categories, items: [{ meal, recipeId, servings }] }
+    const template = $('week-template');
+    const DEFAULTS = { categories: ['Plat'], meals: ['midi', 'soir'], counts: { midi: 5, soir: 7 }, servings: { midi: 2, soir: 2 } };
+
+    // Une entrée par semaine affichée. data = ce qui est enregistré dans le brouillon du carnet :
+    // { weekStart, season, categories, meals, counts, servings, items } (items vaut null tant que le menu n'est pas généré).
+    // validated : semaine validée pendant cette visite (elle reste affichée, mais ne fait plus partie du brouillon).
+    let weeks = [];
     // Données du carnet courant, chargées au démarrage. Le brouillon est partagé par les membres du carnet :
     // draftVersion est la version lue, pour ne pas écraser sans prévenir celui d'un autre membre.
     let allRecipes = [];
     let allHistory = [];
     let draftVersion = 0;
 
-    // Enregistre le brouillon (ou l'efface si draft est vide) dans le carnet.
+    const liveWeeks = () => weeks.filter(w => !w.validated);
+
+    // Le brouillon contient les semaines pas encore validées. Une seule semaine sans menu généré
+    // ne vaut pas la peine d'être gardée : le brouillon est alors effacé.
+    function draftData() {
+      const live = liveWeeks();
+      if (!live.length || (live.length === 1 && !live[0].data.items)) return null;
+      return { weeks: live.map(w => w.data) };
+    }
+
+    // Enregistre le brouillon (ou l'efface s'il est vide) dans le carnet.
     // Un seul envoi à la fois : un changement fait pendant un envoi part juste après, avec la version
     // à jour (sinon notre propre envoi précédent passerait pour la modification d'un autre membre).
     let saving = null;
@@ -179,14 +214,14 @@
         do {
           saveAgain = false;
           try {
-            const saved = await Cuisine.store.saveDraft(draft, draftVersion);
+            const saved = await Cuisine.store.saveDraft(draftData(), draftVersion);
             draftVersion = saved.version;
           } catch (err) {
             saveAgain = false;
             if (err instanceof Cuisine.ConflictError) {
-              showNotice('warn', err.message + ' ', el('button', { type: 'button', className: 'btn small', textContent: 'Voir sa version', onclick: () => location.reload() }));
+              pageNotice('warn', err.message + ' ', el('button', { type: 'button', className: 'btn small', textContent: 'Voir sa version', onclick: () => location.reload() }));
             } else {
-              showNotice('warn', 'Le menu n\'a pas pu être enregistré : ' + err.message);
+              pageNotice('warn', 'Les menus n\'ont pas pu être enregistrés : ' + err.message);
             }
           }
         } while (saveAgain);
@@ -195,61 +230,48 @@
       return saving;
     }
 
-    // --- Paramètres ---
-    Cuisine.SEASONS.forEach(s => f.season.append(el('option', { value: s, textContent: s })));
-    const catBoxes = Cuisine.CATEGORIES.map(c => {
-      const box = el('input', { type: 'checkbox', value: c, checked: c === 'Plat' });
-      $('categories').append(el('label', {}, [box, c]));
-      return box;
-    });
-    f.week.value = Cuisine.isoDate(Cuisine.nextMonday());
-    f.season.value = Cuisine.seasonOf(Cuisine.nextMonday());
-    f.week.addEventListener('change', () => {
-      if (f.week.value) f.season.value = Cuisine.seasonOf(Cuisine.parseIsoDate(f.week.value));
-      updateAvailable();
-    });
-
-    function selectedCategories() {
-      return catBoxes.filter(b => b.checked).map(b => b.value);
+    function pageNotice(kind, ...children) {
+      $('page-notice').replaceChildren(el('p', { className: 'notice ' + kind, style: 'margin-bottom: 14px;' }, children));
     }
 
-    // Repas cochés dans le formulaire ; un repas décoché n'a pas de créneaux.
-    const mealToggles = { midi: f.useMidi, soir: f.useSoir };
-    function selectedMeals() {
-      return Object.keys(mealToggles).filter(m => mealToggles[m].checked);
-    }
-    function syncMealFields() {
-      Object.entries(mealToggles).forEach(([meal, box]) => {
-        f[meal].disabled = !box.checked;
-        f[meal === 'midi' ? 'servMidi' : 'servSoir'].disabled = !box.checked;
-      });
+    // Semaine d'un ancien brouillon (une seule semaine, sans nombre de recettes ni portions enregistrés).
+    function normalize(data) {
+      const counts = { ...DEFAULTS.counts };
+      const servings = { ...DEFAULTS.servings };
+      if (Array.isArray(data.items) && data.items.length && !data.counts) {
+        Object.keys(counts).forEach(m => {
+          const its = data.items.filter(it => it.meal === m);
+          if (its.length) { counts[m] = its.length; servings[m] = its[0].servings; }
+        });
+      }
+      return {
+        weekStart: data.weekStart,
+        season: data.season || Cuisine.seasonOf(Cuisine.parseIsoDate(data.weekStart)),
+        categories: Array.isArray(data.categories) ? data.categories : DEFAULTS.categories.slice(),
+        meals: Array.isArray(data.meals) ? data.meals : DEFAULTS.meals.slice(),
+        counts: { ...counts, ...data.counts },
+        servings: { ...servings, ...data.servings },
+        items: Array.isArray(data.items) ? data.items : null
+      };
     }
 
+    function freshWeek(weekStart) {
+      return normalize({ weekStart, items: null });
+    }
+
+    // Lundi sept jours après celui-ci.
+    function weekAfter(iso) {
+      const d = Cuisine.parseIsoDate(iso);
+      d.setDate(d.getDate() + 7);
+      return Cuisine.isoDate(d);
+    }
+
+    // --- Tirage des recettes ---
     function poolFor(season, categories, meal) {
       return allRecipes.filter(r => categories.includes(r.category) && Cuisine.fitsSeason(r, season)
         && (!meal || Cuisine.fitsMeal(r, meal)));
     }
 
-    function updateAvailable() {
-      const recipes = allRecipes;
-      const p = $('available');
-      Object.keys(mealToggles).forEach(meal => {
-        const n = poolFor(f.season.value, selectedCategories(), meal).length;
-        $('avail-' + meal).textContent = recipes.length ? Cuisine.plural(n, 'recette') + ' possible' + (n > 1 ? 's' : '') : '';
-      });
-      if (!recipes.length) {
-        p.replaceChildren('Tu n\'as encore aucune recette. ', el('a', { href: 'recettes.html', textContent: 'Enregistre tes premières recettes' }), ' pour pouvoir créer un menu.');
-      } else if (!selectedMeals().length) {
-        p.textContent = 'Coche au moins un repas, midi ou soir, pour générer un menu.';
-      } else {
-        const n = poolFor(f.season.value, selectedCategories()).length;
-        p.textContent = Cuisine.plural(n, 'recette') + ' de ta base correspond' + (n > 1 ? 'ent' : '') + ' à la saison et aux catégories (sur ' + recipes.length + ').';
-      }
-    }
-    [f.season, ...catBoxes].forEach(c => c.addEventListener('change', updateAvailable));
-    Object.values(mealToggles).forEach(box => box.addEventListener('change', () => { syncMealFields(); updateAvailable(); }));
-
-    // --- Tirage des recettes ---
     function shuffle(list) {
       const a = list.slice();
       for (let i = a.length - 1; i > 0; i--) {
@@ -265,84 +287,186 @@
       return new Set(last.flatMap(m => m.items.map(it => it.recipeId)));
     }
 
-    function ordered(pool) {
+    // Recettes déjà prévues dans les autres semaines en cours.
+    function otherWeeksIds(w) {
+      return new Set(liveWeeks().filter(o => o !== w && o.data.items).flatMap(o => o.data.items.map(it => it.recipeId)));
+    }
+
+    // Mélange, puis repousse à la fin ce qui est déjà prévu dans une autre semaine,
+    // et un peu moins loin ce qui était dans les derniers menus validés.
+    function ordered(pool, w) {
       const recent = recentIds();
-      return shuffle(pool).sort((a, b) => recent.has(a.id) - recent.has(b.id));
+      const others = otherWeeksIds(w);
+      const score = r => (others.has(r.id) ? 2 : 0) + (recent.has(r.id) ? 1 : 0);
+      return shuffle(pool).sort((a, b) => score(a) - score(b));
     }
 
     // Chaque repas puise dans ses propres recettes ; une recette déjà tirée
     // pour l'autre repas ne revient que s'il n'y a plus d'autre choix.
-    function generate() {
-      const season = f.season.value;
-      const categories = selectedCategories();
-      const meals = selectedMeals();
-      if (!meals.length) {
-        updateAvailable();
-        $('available').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    function generate(w) {
+      const d = w.data;
+      if (!d.meals.length) {
+        updateAvailable(w);
+        w.q('.available').scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
-      const counts = { midi: Number(f.midi.value) || 0, soir: Number(f.soir.value) || 0 };
-      const servings = { midi: Number(f.servMidi.value) || 1, soir: Number(f.servSoir.value) || 1 };
       const items = [];
       const used = new Set();
-      meals.forEach(meal => {
-        const pool = ordered(poolFor(season, categories, meal));
+      d.meals.forEach(meal => {
+        const pool = ordered(poolFor(d.season, d.categories, meal), w);
         const queue = [...pool.filter(r => !used.has(r.id)), ...pool.filter(r => used.has(r.id))];
-        for (let k = 0; k < counts[meal] && queue.length; k++) {
+        for (let k = 0; k < d.counts[meal] && queue.length; k++) {
           const r = queue[k % queue.length];
           used.add(r.id);
-          items.push({ meal, recipeId: r.id, servings: servings[meal] });
+          items.push({ meal, recipeId: r.id, servings: d.servings[meal] });
         }
       });
-      draft = { weekStart: f.week.value, season, categories, meals, items };
+      d.items = items;
       persistDraft();
-      render();
+      render(w);
     }
 
-    function reroll(index) {
-      const pool = poolFor(draft.season, draft.categories, draft.items[index].meal);
-      const used = new Set(draft.items.map(it => it.recipeId));
-      const current = draft.items[index].recipeId;
-      let candidates = ordered(pool.filter(r => !used.has(r.id)));
+    function reroll(w, index) {
+      const d = w.data;
+      const pool = poolFor(d.season, d.categories, d.items[index].meal);
+      const used = new Set(d.items.map(it => it.recipeId));
+      const current = d.items[index].recipeId;
+      let candidates = ordered(pool.filter(r => !used.has(r.id)), w);
       if (!candidates.length) candidates = shuffle(pool.filter(r => r.id !== current));
       if (!candidates.length) {
-        showNotice('warn', 'Aucune autre recette ne correspond aux critères de ce repas pour remplacer celle-ci.');
+        showNotice(w, 'warn', 'Aucune autre recette ne correspond aux critères de ce repas pour remplacer celle-ci.');
         return;
       }
-      draft.items[index].recipeId = candidates[0].id;
+      d.items[index].recipeId = candidates[0].id;
       persistDraft();
-      render();
+      render(w);
     }
 
-    // --- Affichage ---
-    function showNotice(kind, ...children) {
-      $('notice').replaceChildren(el('p', { className: 'notice ' + kind, style: 'margin-bottom: 14px;' }, children));
+    // --- Une semaine à l'écran ---
+    function createWeek(data) {
+      const root = template.content.firstElementChild.cloneNode(true);
+      const w = { data, validated: false, root, q: sel => root.querySelector(sel) };
+      const form = w.q('form.params');
+      const f = form.elements;
+      w.f = f;
+      Cuisine.SEASONS.forEach(s => f.season.append(el('option', { value: s, textContent: s })));
+      w.catBoxes = Cuisine.CATEGORIES.map(c => {
+        const box = el('input', { type: 'checkbox', value: c });
+        w.q('.categories').append(el('label', {}, [box, c]));
+        return box;
+      });
+      w.mealToggles = { midi: f.useMidi, soir: f.useSoir };
+
+      // Remplir le formulaire avec les réglages de la semaine.
+      f.week.value = data.weekStart;
+      f.season.value = data.season;
+      w.catBoxes.forEach(b => { b.checked = data.categories.includes(b.value); });
+      Object.entries(w.mealToggles).forEach(([m, box]) => { box.checked = data.meals.includes(m); });
+      f.midi.value = data.counts.midi;
+      f.soir.value = data.counts.soir;
+      f.servMidi.value = data.servings.midi;
+      f.servSoir.value = data.servings.soir;
+      syncMealFields(w);
+
+      // Chaque changement du formulaire met à jour les réglages enregistrés de la semaine.
+      form.addEventListener('change', e => {
+        if (e.target === f.week && f.week.value) f.season.value = Cuisine.seasonOf(Cuisine.parseIsoDate(f.week.value));
+        readForm(w);
+        syncMealFields(w);
+        updateAvailable(w);
+        refreshHeads();
+        if (draftData()) persistDraft();
+      });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        readForm(w);
+        generate(w);
+        w.q('.result-section').scrollIntoView({ behavior: 'smooth' });
+      });
+      w.q('.regenerate').addEventListener('click', () => generate(w));
+      w.q('.validate').addEventListener('click', () => validate(w));
+      w.q('.remove-week').addEventListener('click', () => removeWeek(w));
+      return w;
     }
 
-    function render() {
-      $('result-panel').hidden = !draft;
-      if (!draft) return;
-      $('result-section').hidden = false;
+    function readForm(w) {
+      const f = w.f;
+      const d = w.data;
+      if (f.week.value) d.weekStart = f.week.value;
+      d.season = f.season.value;
+      d.categories = w.catBoxes.filter(b => b.checked).map(b => b.value);
+      d.meals = Object.keys(w.mealToggles).filter(m => w.mealToggles[m].checked);
+      d.counts = { midi: Number(f.midi.value) || 0, soir: Number(f.soir.value) || 0 };
+      d.servings = { midi: Number(f.servMidi.value) || 1, soir: Number(f.servSoir.value) || 1 };
+    }
+
+    // Un repas décoché n'a pas de créneaux.
+    function syncMealFields(w) {
+      Object.entries(w.mealToggles).forEach(([meal, box]) => {
+        w.f[meal].disabled = !box.checked;
+        w.f[meal === 'midi' ? 'servMidi' : 'servSoir'].disabled = !box.checked;
+      });
+    }
+
+    function updateAvailable(w) {
+      const d = w.data;
+      const p = w.q('.available');
+      Object.keys(w.mealToggles).forEach(meal => {
+        const n = poolFor(d.season, d.categories, meal).length;
+        w.q('[data-avail="' + meal + '"]').textContent = allRecipes.length ? Cuisine.plural(n, 'recette') + ' possible' + (n > 1 ? 's' : '') : '';
+      });
+      if (!allRecipes.length) {
+        p.replaceChildren('Tu n\'as encore aucune recette. ', el('a', { href: 'recettes.html', textContent: 'Enregistre tes premières recettes' }), ' pour pouvoir créer un menu.');
+      } else if (!d.meals.length) {
+        p.textContent = 'Coche au moins un repas, midi ou soir, pour générer un menu.';
+      } else {
+        const n = poolFor(d.season, d.categories).length;
+        p.textContent = Cuisine.plural(n, 'recette') + ' de ta base correspond' + (n > 1 ? 'ent' : '') + ' à la saison et aux catégories (sur ' + allRecipes.length + ').';
+      }
+    }
+
+    // Numéros « Semaine 1, 2… » et bouton « Retirer » (seulement s'il reste plus d'une semaine en cours).
+    function refreshHeads() {
+      const live = liveWeeks();
+      weeks.forEach((w, i) => {
+        w.q('.week-name').textContent = 'Semaine ' + (i + 1);
+        w.q('.remove-week').hidden = w.validated || live.length < 2;
+      });
+    }
+
+    function showNotice(w, kind, ...children) {
+      w.q('.notice-box').replaceChildren(el('p', { className: 'notice ' + kind, style: 'margin-bottom: 14px;' }, children));
+    }
+
+    function render(w) {
+      const d = w.data;
+      const section = w.q('.result-section');
+      w.q('.result-panel').hidden = !d.items;
+      if (!d.items) {
+        section.hidden = true;
+        return;
+      }
+      section.hidden = false;
       const recipes = new Map(allRecipes.map(r => [r.id, r]));
       // Une recette supprimée entre-temps disparaît du brouillon.
-      draft.items = draft.items.filter(it => recipes.has(it.recipeId));
-      const week = Cuisine.parseIsoDate(draft.weekStart);
-      $('result-title').textContent = 'Menu de la semaine du ' + Cuisine.formatDate(week, { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + draft.season;
+      d.items = d.items.filter(it => recipes.has(it.recipeId));
+      const week = Cuisine.parseIsoDate(d.weekStart);
+      w.q('.result-title').textContent = 'Menu de la semaine du ' + Cuisine.formatDate(week, { day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + d.season;
 
-      const result = $('result');
+      const result = w.q('.result');
       result.replaceChildren();
-      $('notice').replaceChildren();
-      const ids = draft.items.map(it => it.recipeId);
+      w.q('.notice-box').replaceChildren();
+      const ids = d.items.map(it => it.recipeId);
       const hasRepeats = new Set(ids).size < ids.length;
-      if (!draft.items.length) {
+      if (!d.items.length) {
         result.append(el('p', { className: 'empty' }, ['Aucune recette ne correspond à ces critères. Change la saison, les catégories ou les repas, ou ',
           el('a', { href: 'recettes.html', textContent: 'enregistre de nouvelles recettes' }), '.']));
       } else if (hasRepeats) {
-        showNotice('warn', 'Tu n\'as pas assez de recettes différentes pour ces critères : certaines reviennent plusieurs fois. Tu peux les remplacer avec « Changer ».');
+        showNotice(w, 'warn', 'Tu n\'as pas assez de recettes différentes pour ces critères : certaines reviennent plusieurs fois. Tu peux les remplacer avec « Changer ».');
       }
 
       Object.entries(Cuisine.MEALS).forEach(([meal, label]) => {
-        const entries = draft.items.map((it, index) => ({ it, index })).filter(x => x.it.meal === meal);
+        const entries = d.items.map((it, index) => ({ it, index })).filter(x => x.it.meal === meal);
         if (!entries.length) return;
         const ul = el('ul', { className: 'slots' });
         entries.forEach(({ it, index }, n) => {
@@ -358,10 +482,10 @@
             it.servings = Math.max(1, Number(serv.value) || 1);
             serv.value = it.servings;
             persistDraft();
-            renderTotals();
+            renderTotals(w);
           });
           const change = el('button', { className: 'btn small', type: 'button', textContent: '↻ Changer' });
-          change.addEventListener('click', () => reroll(index));
+          change.addEventListener('click', () => reroll(w, index));
           ul.append(el('li', { className: 'slot' }, [
             el('span', { className: 'num', textContent: n + 1 }),
             el('div', {}, [name, el('div', { className: 'meta', textContent: [r.category, time ? time + ' min' : ''].filter(Boolean).join(' · ') })]),
@@ -371,58 +495,82 @@
         });
         result.append(el('div', { className: 'meal' }, [el('h3', { textContent: label + ' · ' + Cuisine.plural(entries.length, 'recette') }), ul]));
       });
-      $('validate').disabled = !draft.items.length;
-      renderTotals();
+      w.q('.validate').disabled = !d.items.length;
+      renderTotals(w);
     }
 
-    function renderTotals() {
-      const total = draft.items.reduce((s, it) => s + it.servings, 0);
-      $('totals').textContent = draft.items.length
-        ? Cuisine.plural(draft.items.length, 'recette') + ' · ' + Cuisine.plural(total, 'portion') + ' au total'
+    function renderTotals(w) {
+      const items = w.data.items || [];
+      const total = items.reduce((s, it) => s + it.servings, 0);
+      w.q('.totals').textContent = items.length
+        ? Cuisine.plural(items.length, 'recette') + ' · ' + Cuisine.plural(total, 'portion') + ' au total'
         : '';
     }
 
-    // --- Validation : le menu part dans l'historique du carnet ---
-    $('validate').addEventListener('click', async () => {
-      if (!draft || !draft.items.length) return;
+    function addWeek(data) {
+      const w = createWeek(data);
+      weeks.push(w);
+      $('weeks').append(w.root);
+      updateAvailable(w);
+      render(w);
+      refreshHeads();
+      return w;
+    }
+
+    function removeWeek(w) {
+      if (w.data.items && w.data.items.length && !confirm('Retirer cette semaine et son menu ?')) return;
+      weeks = weeks.filter(o => o !== w);
+      w.root.remove();
+      refreshHeads();
+      persistDraft();
+    }
+
+    // --- Validation : le menu de la semaine part dans l'historique du carnet ---
+    async function validate(w) {
+      const d = w.data;
+      if (!d.items || !d.items.length) return;
       const recipes = new Map(allRecipes.map(r => [r.id, r]));
-      const existing = allHistory.find(m => m.weekStart === draft.weekStart);
+      const existing = allHistory.find(m => m.weekStart === d.weekStart);
       if (existing && !confirm('Un menu est déjà validé pour cette semaine. Le remplacer par celui-ci ?')) return;
-      $('validate').disabled = true;
+      const button = w.q('.validate');
+      button.disabled = true;
       try {
         const menu = await Cuisine.store.saveMenu({
           id: Cuisine.newId(),
-          weekStart: draft.weekStart,
-          season: draft.season,
+          weekStart: d.weekStart,
+          season: d.season,
           validatedAt: new Date().toISOString(),
-          items: draft.items.map(it => ({ meal: it.meal, recipeId: it.recipeId, title: recipes.get(it.recipeId).title, servings: it.servings }))
+          items: d.items.map(it => ({ meal: it.meal, recipeId: it.recipeId, title: recipes.get(it.recipeId).title, servings: it.servings }))
         });
         allHistory = allHistory.filter(m => m.weekStart !== menu.weekStart).concat(menu);
-        draft = null;
+        w.validated = true;
+        w.root.classList.add('validated');
         await persistDraft();
-        render();
-        $('result-title').textContent = 'Menu validé';
-        showNotice('ok', 'Menu validé ! ', el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
+        refreshHeads();
+        w.q('.result-title').textContent = 'Menu de la semaine du ' + Cuisine.formatDate(Cuisine.parseIsoDate(d.weekStart), { day: 'numeric', month: 'long', year: 'numeric' }) + ' validé';
+        showNotice(w, 'ok', 'Menu validé ! ', el('a', { href: 'historique.html', textContent: 'Voir l\'historique' }));
       } catch (err) {
-        showNotice('warn', 'Le menu n\'a pas pu être validé : ' + err.message);
-      } finally {
-        $('validate').disabled = !draft || !draft.items.length;
+        showNotice(w, 'warn', 'Le menu n\'a pas pu être validé : ' + err.message);
+        button.disabled = false;
       }
-      $('result-section').scrollIntoView({ behavior: 'smooth' });
-    });
+      w.q('.result-section').scrollIntoView({ behavior: 'smooth' });
+    }
 
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      generate();
-      $('result-section').scrollIntoView({ behavior: 'smooth' });
+    // La nouvelle semaine reprend les réglages de la dernière, sept jours plus tard.
+    $('add-week').addEventListener('click', () => {
+      const last = weeks[weeks.length - 1].data;
+      const weekStart = weekAfter(last.weekStart);
+      const w = addWeek({
+        ...normalize({ ...last, items: null, counts: { ...last.counts }, servings: { ...last.servings } }),
+        weekStart, season: Cuisine.seasonOf(Cuisine.parseIsoDate(weekStart)), categories: last.categories.slice(), meals: last.meals.slice()
+      });
+      persistDraft();
+      w.root.scrollIntoView({ behavior: 'smooth' });
     });
-    $('regenerate').addEventListener('click', generate);
     $('close').addEventListener('click', () => $('view').close());
 
     // Démarrage : recettes, historique et brouillon du carnet courant.
     (async () => {
-      const button = form.querySelector('button[type=submit]');
-      button.disabled = true;
       try {
         await Cuisine.store.ready();
         const [recipes, history, saved] = await Promise.all([
@@ -431,20 +579,17 @@
         allRecipes = recipes;
         allHistory = history;
         draftVersion = saved.version;
-        // Reprendre le brouillon en cours s'il y en a un.
-        if (saved.data && Array.isArray(saved.data.items) && saved.data.weekStart) {
-          draft = saved.data;
-          f.week.value = draft.weekStart;
-          f.season.value = draft.season;
-          catBoxes.forEach(b => { b.checked = (draft.categories || []).includes(b.value); });
-          if (Array.isArray(draft.meals)) Object.entries(mealToggles).forEach(([m, box]) => { box.checked = draft.meals.includes(m); });
-          render();
-        }
-        syncMealFields();
-        updateAvailable();
-        button.disabled = false;
+        // Reprendre les semaines en cours. Un ancien brouillon ne contient qu'une semaine.
+        const data = saved.data;
+        let list = [];
+        if (data && Array.isArray(data.weeks)) list = data.weeks;
+        else if (data && Array.isArray(data.items) && data.weekStart) list = [data];
+        list = list.filter(x => x && x.weekStart).map(normalize);
+        if (!list.length) list = [freshWeek(Cuisine.isoDate(Cuisine.nextMonday()))];
+        list.forEach(addWeek);
+        $('add-week').disabled = false;
       } catch (err) {
-        Cuisine.showError($('available'), err, () => location.reload());
+        Cuisine.showError($('page-notice'), err, () => location.reload());
       }
     })();
   </script>
