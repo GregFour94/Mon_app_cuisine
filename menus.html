@@ -13,10 +13,16 @@
     .meal h3 { font-size: 1.1rem; margin-bottom: 8px; }
     .slots { list-style: none; display: grid; gap: 8px; }
     .slot {
-      display: grid; grid-template-columns: 28px 1fr auto auto; gap: 10px; align-items: center;
+      display: grid; grid-template-columns: 28px 48px 1fr auto auto; gap: 10px; align-items: center;
       background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px;
       transition: border-color 0.2s;
     }
+    /* Petite photo d'aperçu (ou case vide si la recette n'en a pas) */
+    .slot .thumb {
+      width: 48px; height: 48px; border-radius: 10px; overflow: hidden; padding: 0; border: none; cursor: pointer;
+      background: color-mix(in srgb, var(--border) 60%, var(--surface));
+    }
+    .slot .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .slot .num { color: var(--accent); font-family: var(--font-mono); font-weight: 500; text-align: center; }
     .slot .name {
       background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--text);
@@ -27,8 +33,10 @@
     .slot .serv { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
     .slot .serv input { width: 64px; padding: 6px 8px; }
     @media (max-width: 560px) {
-      .slot { grid-template-columns: 24px 1fr auto; }
-      .slot .serv { grid-column: 2; }
+      .slot { grid-template-columns: 24px 44px 1fr auto; }
+      .slot .thumb { width: 44px; height: 44px; }
+      .slot .serv { grid-column: 2 / 4; }
+      .slot > div { min-width: 0; grid-column: 3 / 5; }
     }
     .available { margin-top: 4px; }
 
@@ -471,11 +479,16 @@
         const ul = el('ul', { className: 'slots' });
         entries.forEach(({ it, index }, n) => {
           const r = recipes.get(it.recipeId);
-          const name = el('button', { className: 'name', type: 'button', textContent: r.title });
-          name.addEventListener('click', () => {
+          const open = () => {
             $('detail').replaceChildren(...Cuisine.recipeDetail(r));
             $('view').showModal();
-          });
+          };
+          const name = el('button', { className: 'name', type: 'button', textContent: r.title });
+          name.addEventListener('click', open);
+          // Aperçu de la photo ; la case reste vide si la recette n'en a pas.
+          const thumb = el('button', { className: 'thumb', type: 'button', ariaLabel: 'Voir ' + r.title },
+            r.image ? [Cuisine.fillImage(el('img', { alt: '', loading: 'lazy' }), 'recettes', r.id)] : []);
+          thumb.addEventListener('click', open);
           const time = Cuisine.totalTime(r);
           const serv = el('input', { type: 'number', min: 1, max: 50, value: it.servings, ariaLabel: 'Portions pour ' + r.title });
           serv.addEventListener('change', () => {
@@ -488,6 +501,7 @@
           change.addEventListener('click', () => reroll(w, index));
           ul.append(el('li', { className: 'slot' }, [
             el('span', { className: 'num', textContent: n + 1 }),
+            thumb,
             el('div', {}, [name, el('div', { className: 'meta', textContent: [r.category, time ? time + ' min' : ''].filter(Boolean).join(' · ') })]),
             el('label', { className: 'serv' }, [serv, 'portions']),
             change
