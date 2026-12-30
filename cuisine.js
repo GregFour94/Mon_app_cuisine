@@ -223,6 +223,91 @@ const Cuisine = (() => {
     return n + ' ' + word + (n > 1 ? 's' : '');
   }
 
+  // ---- Liste de courses ----
+  // Clé de regroupement d'un nom d'ingrédient : sans majuscules, accents ni pluriels, et sans les
+  // précisions (après une virgule, entre parenthèses, « en dés », « émincé »…). Deux noms qui donnent
+  // la même clé sont additionnés : « Pommes de terre, épluchées » et « pomme de terre ».
+  const PREPARATION = /^(emince|hache|rape|coupe|epluche|pele|cisele|concasse|fondu|ramolli|mou|tiede|egoutte|lave|finement|grossierement|frais|fraiche)(e|s|es)?$/;
+  function shoppingKey(name) {
+    let s = normalize(name).replace(/[’`]/g, "'").replace(/\([^)]*\)/g, ' ').split(/[,;:]/)[0];
+    s = s.replace(/\s(en|pour|a temperature|a la temperature)\s.*$/, '');
+    s = s.replace(/[^a-z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    const LEADING = /^(de |du |des |d'|la |le |les |l')\s*/;
+    while (LEADING.test(s)) s = s.replace(LEADING, '');
+    const words = s.split(' ').filter(Boolean);
+    return words
+      .filter((w, i) => i === 0 || !PREPARATION.test(w))
+      .map(w => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w))
+      .join(' ');
+  }
+
+  // Nom affiché : le nom tel qu'écrit, sans les précisions, avec une majuscule.
+  function shoppingName(name) {
+    const s = String(name || '').replace(/\([^)]*\)/g, ' ').split(/[,;:]/)[0]
+      .replace(/\s(pour|à température|à la température)\s.*$/i, '').replace(/\s+/g, ' ').trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // « sel, poivre » : deux ingrédients. Mais « oignon, émincé » ou « beurre, pour le moule » :
+  // un seul, la suite n'est qu'une précision (participe, « pour… », « en… »).
+  function shoppingParts(name) {
+    const parts = String(name || '').split(',').map(p => p.trim()).filter(Boolean);
+    const out = parts.slice(0, 1);
+    for (const p of parts.slice(1)) {
+      const first = p.split(/\s+/)[0];
+      const detail = /(é|ée|és|ées)$/i.test(first) || PREPARATION.test(normalize(first))
+        || /^(pour|en|à|a|au|aux|bien|selon|environ|facultatif|facultative|si|ou)$/i.test(first) || /\d/.test(p);
+      if (detail) break;
+      out.push(p);
+    }
+    return out;
+  }
+
+  // Unités converties pour pouvoir être additionnées : masses en g, volumes en ml.
+  const UNIT_BASE = { kg: ['g', 1000], g: ['g', 1], mg: ['g', 0.001], l: ['ml', 1000], dl: ['ml', 100], cl: ['ml', 10], ml: ['ml', 1] };
+  // Unités de mesure : on garde la quantité exacte. Tout le reste s'achète à la pièce
+  // (oignon, gousse, cube, sachet…) : arrondi au-dessus (½ poulet → 1).
+  const MEASURED = /^(g|ml|c\. à .+|cuillère|pincée|verre|tasse|bol|noix)$/;
+
+  // Liste de courses de plusieurs menus validés. Chaque recette du menu compte pour ses portions :
+  // une recette pour 4 prévue pour 2 portions compte pour moitié. Renvoie
+  // { items: [{ key, name, amount, recipes }], missing: [titres supprimés], unscaled: [titres sans nombre de personnes] }.
+  function shoppingList(menus, recipes) {
+    const byId = new Map(recipes.map(r => [r.id, r]));
+    const groups = new Map();
+    const missing = new Set();
+    const unscaled = new Set();
+    menus.forEach(menu => (menu.items || []).forEach(it => {
+      const r = byId.get(it.recipeId);
+      if (!r) { missing.add(it.title || 'Recette supprimée'); return; }
+      const base = parseFloat(String(r.servings || '').replace(',', '.')) || 0;
+      if (!base) unscaled.add(r.title);
+      const factor = base && it.servings ? it.servings / base : 1;
+      (r.ingredients || []).forEach(ing => shoppingParts(ing.name || ing.text).forEach((part, n) => {
+        const key = shoppingKey(part);
+        if (!key) return;
+        let g = groups.get(key);
+        if (!g) { g = { key, names: new Map(), amounts: new Map(), recipes: new Set() }; groups.set(key, g); }
+        const shown = shoppingName(part);
+        g.names.set(shown, (g.names.get(shown) || 0) + 1);
+        g.recipes.add(r.title);
+        // La quantité ne vaut que pour le premier ingrédient de la ligne.
+        if (n > 0 || ing.quantity === null || ing.quantity === undefined) return;
+        const [unit, mult] = UNIT_BASE[ing.unit] || [ing.unit || '', 1];
+        g.amounts.set(unit, (g.amounts.get(unit) || 0) + ing.quantity * factor * mult);
+      }));
+    }));
+    const items = [...groups.values()].map(g => {
+      // Le nom le plus souvent écrit, et à égalité le plus court.
+      const name = [...g.names.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0][0];
+      const amount = [...g.amounts.entries()]
+        .map(([unit, q]) => ingredientAmount({ quantity: MEASURED.test(unit) ? q : Math.ceil(q - 1e-9), unit }))
+        .join(' + ');
+      return { key: g.key, name, amount, recipes: [...g.recipes].sort((a, b) => a.localeCompare(b, 'fr')) };
+    }).sort((a, b) => a.key.localeCompare(b.key, 'fr'));
+    return { items, missing: [...missing], unscaled: [...unscaled] };
+  }
+
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     Object.assign(node, props);
@@ -1058,6 +1143,6 @@ const Cuisine = (() => {
     pendingMissing, getImportMode, saveImportMode,
     platformOf, platformLabel, titleFromUrl, parseRecipeText, parseSocialExport, shrinkImage,
     seasonOf, fitsSeason, fitsMeal, seasonsLabel, mealsLabel, totalTime, nextMonday, isoDate, parseIsoDate, formatDate,
-    plural, el, recipeDetail
+    plural, el, recipeDetail, shoppingKey, shoppingList
   };
 })();

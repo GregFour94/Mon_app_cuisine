@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Liste de courses – Mon App Cuisine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="cuisine.css">
+  <style>
+    .weeks-choice { display: grid; gap: 8px; }
+    .weeks-choice label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .weeks-choice small { color: var(--muted); }
+    .shop { list-style: none; display: grid; gap: 6px; }
+    .shop li label {
+      display: grid; grid-template-columns: 22px minmax(90px, auto) 1fr; gap: 10px; align-items: baseline;
+      padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); cursor: pointer;
+    }
+    .shop li input { width: 18px; height: 18px; align-self: center; }
+    .shop .qty { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .shop .what { min-width: 0; }
+    .shop .from { display: block; color: var(--muted); font-size: 0.8rem; }
+    .shop li:has(input:checked) label { opacity: 0.5; }
+    .shop li:has(input:checked) .qty, .shop li:has(input:checked) .what > span:first-child { text-decoration: line-through; }
+    @media (max-width: 560px) {
+      .shop li label { grid-template-columns: 22px 1fr; }
+      .shop .qty { grid-column: 2; }
+      .shop .what { grid-column: 2; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="pages" aria-label="Pages cuisine">
+    <div class="container">
+      <a href="index.html" class="logo">
+        <span class="logo-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><path d="M6 17h12"/></svg>
+        </span>
+        Mon App Cuisine
+      </a>
+      <a href="recettes.html">Enregistrer</a>
+      <a href="importer.html">Importer</a>
+      <a href="validation.html">À valider</a>
+      <a href="menus.html">Menus de la semaine</a>
+      <a href="courses.html" aria-current="page">Liste de courses</a>
+      <a href="catalogue.html">Toutes mes recettes</a>
+      <a href="historique.html">Historique</a>
+      <a href="carnets.html">Carnets</a>
+    </div>
+  </nav>
+
+  <header class="container">
+    <h1>Ma liste de <span>courses</span></h1>
+    <p>Les ingrédients des menus validés, additionnés et rangés par ordre alphabétique.</p>
+  </header>
+
+  <main class="container">
+    <section>
+      <h2>Menus à inclure</h2>
+      <div class="panel">
+        <div class="weeks-choice" id="weeks"></div>
+        <p class="meta" id="weeks-help" style="margin-top: 12px;">Les menus de cette semaine et des suivantes sont cochés d'office.</p>
+      </div>
+    </section>
+
+    <section id="list-section" hidden>
+      <h2 id="list-title">La liste</h2>
+      <div id="notice"></div>
+      <div class="panel">
+        <ul class="shop" id="list"></ul>
+        <p class="meta" id="count" style="margin-top: 14px;"></p>
+        <div class="actions" style="margin-top: 14px;">
+          <button type="button" class="btn" id="uncheck">Tout décocher</button>
+          <button type="button" class="btn" id="share" hidden>Partager</button>
+          <button type="button" class="btn primary" id="copy">Copier la liste</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">© Mon App Cuisine · Fait avec soin, et un peu de beurre.</div>
+  </footer>
+
+  <script src="cuisine.js"></script>
+  <script>
+    const { el } = Cuisine;
+    const $ = id => document.getElementById(id);
+    let recipes = [];
+    let menus = [];
+    let items = [];
+    const chosen = new Set();
+
+    // Articles cochés pendant les courses, gardés dans ce navigateur (par carnet).
+    const TICKS = 'mon-app-cuisine-courses';
+    function readTicks() {
+      try { return JSON.parse(localStorage.getItem(TICKS) || '{}')[Cuisine.store.carnet().id] || []; } catch (e) { return []; }
+    }
+    function saveTicks(keys) {
+      try {
+        const all = JSON.parse(localStorage.getItem(TICKS) || '{}');
+        all[Cuisine.store.carnet().id] = [...keys];
+        localStorage.setItem(TICKS, JSON.stringify(all));
+      } catch (e) { /* stockage indisponible : les coches ne sont simplement pas gardées */ }
+    }
+    let ticks = new Set();
+
+    const weekLabel = m => 'Semaine du ' + Cuisine.formatDate(Cuisine.parseIsoDate(m.weekStart), { day: 'numeric', month: 'long', year: 'numeric' });
+
+    function renderWeeks() {
+      const box = $('weeks');
+      box.replaceChildren();
+      if (!menus.length) {
+        box.append(el('p', { className: 'empty' }, ['Aucun menu validé pour l\'instant. ',
+          el('a', { href: 'menus.html', textContent: 'Compose et valide un menu' }), ' pour faire ta liste de courses.']));
+        $('weeks-help').hidden = true;
+        return;
+      }
+      menus.forEach(m => {
+        const box2 = el('input', { type: 'checkbox', checked: chosen.has(m.id) });
+        box2.addEventListener('change', () => {
+          if (box2.checked) chosen.add(m.id); else chosen.delete(m.id);
+          renderList();
+        });
+        box.append(el('label', {}, [box2, el('span', {}, [weekLabel(m) + ' ', el('small', { textContent: '· ' + Cuisine.plural(m.items.length, 'recette') })])]));
+      });
+    }
+
+    function renderList() {
+      const selected = menus.filter(m => chosen.has(m.id));
+      $('list-section').hidden = !selected.length;
+      if (!selected.length) return;
+      const result = Cuisine.shoppingList(selected, recipes);
+      items = result.items;
+      $('list-title').textContent = selected.length > 1 ? 'La liste de ' + selected.length + ' semaines' : 'La liste · ' + weekLabel(selected[0]).toLowerCase();
+      const notes = [];
+      if (result.unscaled.length) notes.push(el('p', { className: 'notice warn', style: 'margin-bottom: 10px;',
+        textContent: 'Sans nombre de personnes, ces recettes comptent avec leurs quantités telles quelles : ' + result.unscaled.join(', ') + '.' }));
+      if (result.missing.length) notes.push(el('p', { className: 'notice warn', style: 'margin-bottom: 10px;',
+        textContent: 'Recettes supprimées depuis, non comptées : ' + result.missing.join(', ') + '.' }));
+      $('notice').replaceChildren(...notes);
+      const list = $('list');
+      list.replaceChildren();
+      if (!items.length) {
+        list.append(el('li', { className: 'empty', textContent: 'Les recettes de ces menus n\'ont pas d\'ingrédients.' }));
+      }
+      items.forEach(it => {
+        const box = el('input', { type: 'checkbox', checked: ticks.has(it.key) });
+        box.addEventListener('change', () => {
+          if (box.checked) ticks.add(it.key); else ticks.delete(it.key);
+          saveTicks(ticks);
+          renderCount();
+        });
+        list.append(el('li', {}, [el('label', {}, [
+          box,
+          el('span', { className: 'qty', textContent: it.amount }),
+          el('span', { className: 'what' }, [el('span', { textContent: it.name }), el('small', { className: 'from', textContent: it.recipes.join(', ') })])
+        ])]));
+      });
+      renderCount();
+    }
+
+    function renderCount() {
+      const left = items.filter(it => !ticks.has(it.key)).length;
+      $('count').textContent = items.length ? Cuisine.plural(items.length, 'article') + (left < items.length ? ' · ' + left + ' à acheter' : '') : '';
+    }
+
+    // Texte de la liste (articles pas encore cochés), pour l'envoyer ailleurs.
+    function listText() {
+      return items.filter(it => !ticks.has(it.key)).map(it => '- ' + (it.amount ? it.amount + ' ' : '') + it.name).join('\n');
+    }
+
+    $('copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(listText());
+        $('copy').textContent = 'Copiée !';
+      } catch (e) {
+        $('copy').textContent = 'Copie impossible';
+      }
+      setTimeout(() => { $('copy').textContent = 'Copier la liste'; }, 2000);
+    });
+    if (navigator.share) {
+      $('share').hidden = false;
+      $('share').addEventListener('click', () => navigator.share({ title: 'Liste de courses', text: listText() }).catch(() => {}));
+    }
+    $('uncheck').addEventListener('click', () => {
+      ticks = new Set();
+      saveTicks(ticks);
+      renderList();
+    });
+
+    // Démarrage : menus validés et recettes du carnet courant.
+    (async () => {
+      try {
+        await Cuisine.store.ready();
+        [recipes, menus] = await Promise.all([Cuisine.store.listRecipes(), Cuisine.store.listMenus()]);
+        menus = menus.filter(m => m.weekStart && Array.isArray(m.items))
+          .sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart)));
+        ticks = new Set(readTicks());
+        // Cochés d'office : les menus de cette semaine et des suivantes, sinon le plus récent.
+        const monday = new Date(Cuisine.nextMonday());
+        monday.setDate(monday.getDate() - 7);
+        const thisWeek = Cuisine.isoDate(monday);
+        menus.filter(m => m.weekStart >= thisWeek).forEach(m => chosen.add(m.id));
+        if (!chosen.size && menus.length) chosen.add(menus[0].id);
+        renderWeeks();
+        renderList();
+      } catch (err) {
+        Cuisine.showError($('weeks'), err, () => location.reload());
+      }
+    })();
+  </script>
+</body>
+</html>

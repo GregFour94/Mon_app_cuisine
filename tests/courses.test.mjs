@@ -1,0 +1,81 @@
+// Liste de courses : regroupement des ingrédients identiques et addition des quantités.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const root = new URL('../', import.meta.url);
+const ctx = vm.createContext({ console, crypto: globalThis.crypto });
+vm.runInContext(readFileSync(new URL('cuisine.js', root), 'utf8') + '\nglobalThis.Cuisine = Cuisine;', ctx);
+const { shoppingKey, shoppingList, cleanRecipe } = ctx.Cuisine;
+const plain = v => JSON.parse(JSON.stringify(v));
+
+test('même clé malgré majuscules, accents, pluriels et précisions', () => {
+  const same = (...names) => names.forEach(n => assert.equal(shoppingKey(n), shoppingKey(names[0]), n));
+  same('pomme de terre', 'Pommes de terre, épluchées', 'pommes de terre (à chair ferme)', 'pommes de terre en rondelles');
+  same('oignon', 'Oignons émincés', 'oignon haché', "d'oignons");
+  same('crème fraîche', 'Crème fraîche', 'creme fraiche');
+  same('poireau', 'poireaux');
+  same('beurre', 'beurre fondu', 'beurre mou', 'beurre pour le moule');
+  // Des ingrédients vraiment différents restent séparés.
+  assert.notEqual(shoppingKey('beurre'), shoppingKey('beurre de cacahuète'));
+  assert.notEqual(shoppingKey('sucre'), shoppingKey('sucre glace'));
+  assert.notEqual(shoppingKey('lait'), shoppingKey('lait de coco'));
+});
+
+const recipe = (id, title, servings, ingredients) => cleanRecipe({ id, title, servings, ingredients });
+
+test('additionne les quantités, convertit les unités et tient compte des portions', () => {
+  const recipes = [
+    recipe('a', 'Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', 'sel, poivre']),
+    recipe('b', 'Soupe', '2', ['300 g de pomme de terre, épluchées', '1 oignon émincé', '20 cl de crème fraîche', '1 c. à soupe d\'huile']),
+    recipe('c', 'Salade', '', ['1 oignon rouge', '2 c. à soupe d\'huile'])
+  ];
+  const menus = [
+    { items: [{ recipeId: 'a', servings: 2 }, { recipeId: 'b', servings: 2 }] },
+    { items: [{ recipeId: 'c', servings: 3 }, { recipeId: 'zz', title: 'Tarte effacée', servings: 2 }] }
+  ];
+  const { items, missing, unscaled } = plain(shoppingList(menus, recipes));
+  const get = n => items.find(i => i.name.toLowerCase().startsWith(n));
+  // Gratin pour 4 prévu pour 2 : moitié des quantités.
+  assert.equal(get('pomme').amount, '800 g');
+  assert.deepEqual(get('pomme').recipes, ['Gratin', 'Soupe']);
+  assert.equal(get('crème').amount, '450 ml');
+  assert.equal(get('oignon').amount, '2');
+  assert.equal(get('oignon r').amount, '1');
+  // Pas de nombre de personnes : quantités de la recette telles quelles.
+  assert.equal(get('huile').amount, '3 c. à soupe');
+  assert.equal(get('sel').amount, '');
+  assert.deepEqual(missing, ['Tarte effacée']);
+  assert.deepEqual(unscaled, ['Salade']);
+  // Triée par ordre alphabétique.
+  assert.deepEqual(items.map(i => i.key), items.map(i => i.key).slice().sort((a, b) => a.localeCompare(b, 'fr')));
+});
+
+test('quantités dans des unités qui ne s\'additionnent pas : affichées côte à côte', () => {
+  const recipes = [
+    recipe('a', 'A', '1', ['1 kg de farine', '2 c. à soupe de farine']),
+    recipe('b', 'B', '1', ['600 g de farine'])
+  ];
+  const { items } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 1 }, { recipeId: 'b', servings: 1 }] }], recipes));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].amount, '1,6 kg + 2 c. à soupe');
+});
+
+test('« sel, poivre » donne deux articles ; une précision après la virgule est ignorée', () => {
+  const recipes = [recipe('a', 'A', '2', ['sel, poivre', '1 oignon, finement émincé', '20 g de beurre, pour le moule', 'thym, laurier'])];
+  const { items } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
+  assert.deepEqual(items.map(i => i.name), ['Beurre', 'Laurier', 'Oignon', 'Poivre', 'Sel', 'Thym']);
+  assert.equal(items.find(i => i.name === 'Beurre').amount, '20 g');
+});
+
+test('ce qui s\'achète à la pièce est arrondi au-dessus ; les mesures restent exactes', () => {
+  const recipes = [recipe('a', 'Quiche', '6', ['1 pâte brisée', '3 œufs', '2 gousses d\'ail', '1 c. à soupe d\'huile', '200 g de lardons'])];
+  const { items } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
+  const get = n => items.find(i => i.name.startsWith(n)).amount;
+  assert.equal(get('Pâte'), '1');
+  assert.equal(get('Œufs'), '1');
+  assert.equal(get('Ail'), '1 gousse');
+  assert.equal(get('Huile'), '⅓ c. à soupe');
+  assert.equal(get('Lardons'), '65 g');
+});
