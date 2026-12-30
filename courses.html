@@ -12,7 +12,16 @@
     .weeks-choice { display: grid; gap: 8px; }
     .weeks-choice label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
     .weeks-choice small { color: var(--muted); }
+    .past { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+    .past summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+    .past .weeks-choice { margin-top: 10px; }
+    .shop-section + .shop-section { margin-top: 18px; }
+    .shop-section h3 { font-size: 1.05rem; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+    .shop-section h3 small { color: var(--muted); font-family: var(--font-body); font-weight: 500; font-size: 0.85rem; }
     .shop { list-style: none; display: grid; gap: 6px; }
+    .shop li { display: flex; gap: 6px; align-items: stretch; }
+    .shop li > label { flex: 1; min-width: 0; }
+    .shop .move { align-self: center; }
     .shop li label {
       display: grid; grid-template-columns: 22px minmax(90px, auto) 1fr; gap: 10px; align-items: baseline;
       padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); cursor: pointer;
@@ -21,7 +30,8 @@
     .shop .qty { font-weight: 600; font-variant-numeric: tabular-nums; }
     .shop .what { min-width: 0; }
     .shop .from { display: block; color: var(--muted); font-size: 0.8rem; }
-    .shop li:has(input:checked) label { opacity: 0.5; }
+    .shop li:has(input:checked) label, .shop li:has(input:checked) .move { opacity: 0.5; }
+    #move-choices { display: grid; gap: 8px; margin: 14px 0; }
     .shop li:has(input:checked) .qty, .shop li:has(input:checked) .what > span:first-child { text-decoration: line-through; }
     @media (max-width: 560px) {
       .shop li label { grid-template-columns: 22px 1fr; }
@@ -61,6 +71,11 @@
       <div class="panel">
         <div class="weeks-choice" id="weeks"></div>
         <p class="meta" id="weeks-help" style="margin-top: 12px;">Les menus de cette semaine et des suivantes sont cochés d'office.</p>
+        <details class="past" id="past" hidden>
+          <summary id="past-title">Semaines passées</summary>
+          <div class="weeks-choice" id="past-weeks"></div>
+          <button type="button" class="btn small" id="past-more" style="margin-top: 10px;" hidden>Afficher plus</button>
+        </details>
       </div>
     </section>
 
@@ -68,9 +83,10 @@
       <h2 id="list-title">La liste</h2>
       <div id="notice"></div>
       <div class="panel">
-        <ul class="shop" id="list"></ul>
+        <div id="list"></div>
         <p class="meta" id="count" style="margin-top: 14px;"></p>
         <div class="actions" style="margin-top: 14px;">
+          <button type="button" class="btn" id="refresh">Mettre à jour la liste</button>
           <button type="button" class="btn" id="uncheck">Tout décocher</button>
           <button type="button" class="btn" id="share" hidden>Partager</button>
           <button type="button" class="btn primary" id="copy">Copier la liste</button>
@@ -78,6 +94,15 @@
       </div>
     </section>
   </main>
+
+  <dialog id="move">
+    <h2 id="move-title">Ranger dans…</h2>
+    <p class="meta">Le site s'en souviendra pour tes prochaines listes, sur cet appareil.</p>
+    <div id="move-choices"></div>
+    <div class="actions">
+      <button type="button" class="btn" id="move-close">Annuler</button>
+    </div>
+  </dialog>
 
   <footer>
     <div class="container">© Mon App Cuisine · Fait avec soin, et un peu de beurre.</div>
@@ -91,41 +116,67 @@
     let menus = [];
     let items = [];
     const chosen = new Set();
+    let known = new Set();   // menus déjà vus : un nouveau menu à venir est coché d'office
+    let pastShown = 8;       // semaines passées affichées (« Afficher plus » en ajoute 8)
 
-    // Articles cochés pendant les courses, gardés dans ce navigateur (par carnet).
-    const TICKS = 'mon-app-cuisine-courses';
-    function readTicks() {
-      try { return JSON.parse(localStorage.getItem(TICKS) || '{}')[Cuisine.store.carnet().id] || []; } catch (e) { return []; }
+    // Réglages gardés dans ce navigateur, par carnet : articles cochés et commerces choisis à la main.
+    function readLocal(name, fallback) {
+      try { return JSON.parse(localStorage.getItem(name) || '{}')[Cuisine.store.carnet().id] || fallback; } catch (e) { return fallback; }
     }
-    function saveTicks(keys) {
+    function saveLocal(name, value) {
       try {
-        const all = JSON.parse(localStorage.getItem(TICKS) || '{}');
-        all[Cuisine.store.carnet().id] = [...keys];
-        localStorage.setItem(TICKS, JSON.stringify(all));
-      } catch (e) { /* stockage indisponible : les coches ne sont simplement pas gardées */ }
+        const all = JSON.parse(localStorage.getItem(name) || '{}');
+        all[Cuisine.store.carnet().id] = value;
+        localStorage.setItem(name, JSON.stringify(all));
+      } catch (e) { /* stockage indisponible : le réglage n'est simplement pas gardé */ }
     }
+    const TICKS = 'mon-app-cuisine-courses';
+    const SHOPS_KEY = 'mon-app-cuisine-rayons';
     let ticks = new Set();
+    let shopChoice = {};    // clé de l'ingrédient → commerce choisi à la main
 
     const weekLabel = m => 'Semaine du ' + Cuisine.formatDate(Cuisine.parseIsoDate(m.weekStart), { day: 'numeric', month: 'long', year: 'numeric' });
+    function thisWeek() {
+      const monday = new Date(Cuisine.nextMonday());
+      monday.setDate(monday.getDate() - 7);
+      return Cuisine.isoDate(monday);
+    }
 
+    function weekBox(m) {
+      const box = el('input', { type: 'checkbox', checked: chosen.has(m.id) });
+      box.addEventListener('change', () => {
+        if (box.checked) chosen.add(m.id); else chosen.delete(m.id);
+        renderList();
+      });
+      return el('label', {}, [box, el('span', {}, [weekLabel(m) + ' ', el('small', { textContent: '· ' + Cuisine.plural(m.items.length, 'recette') })])]);
+    }
+
+    // En haut, les semaines en cours et à venir ; les semaines passées sont repliées, 8 par 8.
     function renderWeeks() {
+      const start = thisWeek();
+      const upcoming = menus.filter(m => m.weekStart >= start).reverse();
+      const past = menus.filter(m => m.weekStart < start);
       const box = $('weeks');
-      box.replaceChildren();
+      box.replaceChildren(...upcoming.map(weekBox));
       if (!menus.length) {
         box.append(el('p', { className: 'empty' }, ['Aucun menu validé pour l\'instant. ',
           el('a', { href: 'menus.html', textContent: 'Compose et valide un menu' }), ' pour faire ta liste de courses.']));
-        $('weeks-help').hidden = true;
-        return;
+      } else if (!upcoming.length) {
+        box.append(el('p', { className: 'meta' }, ['Aucun menu validé pour cette semaine ou les suivantes. ',
+          el('a', { href: 'menus.html', textContent: 'Composer un menu' }), '.']));
       }
-      menus.forEach(m => {
-        const box2 = el('input', { type: 'checkbox', checked: chosen.has(m.id) });
-        box2.addEventListener('change', () => {
-          if (box2.checked) chosen.add(m.id); else chosen.delete(m.id);
-          renderList();
-        });
-        box.append(el('label', {}, [box2, el('span', {}, [weekLabel(m) + ' ', el('small', { textContent: '· ' + Cuisine.plural(m.items.length, 'recette') })])]));
-      });
+      $('weeks-help').hidden = !upcoming.length;
+      $('past').hidden = !past.length;
+      $('past-title').textContent = 'Semaines passées (' + past.length + ')';
+      // Une semaine passée cochée reste visible, même au-delà des 8 premières.
+      const shown = past.filter((m, i) => i < pastShown || chosen.has(m.id));
+      $('past-weeks').replaceChildren(...shown.map(weekBox));
+      $('past-more').hidden = shown.length >= past.length;
+      if (past.some(m => chosen.has(m.id))) $('past').open = true;
     }
+    $('past-more').addEventListener('click', () => { pastShown += 8; renderWeeks(); });
+
+    const shopFor = it => shopChoice[it.key] || it.shop;
 
     function renderList() {
       const selected = menus.filter(m => chosen.has(m.id));
@@ -143,20 +194,32 @@
       const list = $('list');
       list.replaceChildren();
       if (!items.length) {
-        list.append(el('li', { className: 'empty', textContent: 'Les recettes de ces menus n\'ont pas d\'ingrédients.' }));
+        list.append(el('p', { className: 'empty', textContent: 'Les recettes de ces menus n\'ont pas d\'ingrédients.' }));
       }
-      items.forEach(it => {
-        const box = el('input', { type: 'checkbox', checked: ticks.has(it.key) });
-        box.addEventListener('change', () => {
-          if (box.checked) ticks.add(it.key); else ticks.delete(it.key);
-          saveTicks(ticks);
-          renderCount();
+      // Une partie par commerce, dans l'ordre du parcours.
+      Cuisine.SHOPS.forEach(shop => {
+        const here = items.filter(it => shopFor(it) === shop);
+        if (!here.length) return;
+        const ul = el('ul', { className: 'shop' });
+        here.forEach(it => {
+          const box = el('input', { type: 'checkbox', checked: ticks.has(it.key) });
+          box.addEventListener('change', () => {
+            if (box.checked) ticks.add(it.key); else ticks.delete(it.key);
+            saveLocal(TICKS, [...ticks]);
+            renderCount();
+          });
+          const move = el('button', { type: 'button', className: 'btn small move', textContent: 'Déplacer', ariaLabel: 'Ranger « ' + it.name + ' » dans un autre commerce' });
+          move.addEventListener('click', () => openMove(it));
+          ul.append(el('li', {}, [el('label', {}, [
+            box,
+            el('span', { className: 'qty', textContent: it.amount }),
+            el('span', { className: 'what' }, [el('span', { textContent: it.name }), el('small', { className: 'from', textContent: it.recipes.join(', ') })])
+          ]), move]));
         });
-        list.append(el('li', {}, [el('label', {}, [
-          box,
-          el('span', { className: 'qty', textContent: it.amount }),
-          el('span', { className: 'what' }, [el('span', { textContent: it.name }), el('small', { className: 'from', textContent: it.recipes.join(', ') })])
-        ])]));
+        const section = el('section', { className: 'shop-section' }, [
+          el('h3', {}, [shop, el('small', { textContent: Cuisine.plural(here.length, 'article') })]), ul]);
+        section.setAttribute('data-shop', shop);
+        list.append(section);
       });
       renderCount();
     }
@@ -166,9 +229,31 @@
       $('count').textContent = items.length ? Cuisine.plural(items.length, 'article') + (left < items.length ? ' · ' + left + ' à acheter' : '') : '';
     }
 
-    // Texte de la liste (articles pas encore cochés), pour l'envoyer ailleurs.
+    // Choisir à la main le commerce d'un article.
+    let moving = null;
+    function openMove(it) {
+      moving = it;
+      $('move-title').textContent = 'Ranger « ' + it.name + ' » dans…';
+      $('move-choices').replaceChildren(...Cuisine.SHOPS.map(shop => {
+        const b = el('button', { type: 'button', className: 'btn' + (shop === shopFor(it) ? ' primary' : ''), textContent: shop });
+        b.addEventListener('click', () => {
+          if (shop === moving.shop) delete shopChoice[moving.key]; else shopChoice[moving.key] = shop;
+          saveLocal(SHOPS_KEY, shopChoice);
+          $('move').close();
+          renderList();
+        });
+        return b;
+      }));
+      $('move').showModal();
+    }
+    $('move-close').addEventListener('click', () => $('move').close());
+
+    // Texte de la liste (articles pas encore cochés), rangé par commerce, pour l'envoyer ailleurs.
     function listText() {
-      return items.filter(it => !ticks.has(it.key)).map(it => '- ' + (it.amount ? it.amount + ' ' : '') + it.name).join('\n');
+      return Cuisine.SHOPS.map(shop => {
+        const left = items.filter(it => shopFor(it) === shop && !ticks.has(it.key));
+        return left.length ? [shop, ...left.map(it => '- ' + (it.amount ? it.amount + ' ' : '') + it.name)].join('\n') : '';
+      }).filter(Boolean).join('\n\n');
     }
 
     $('copy').addEventListener('click', async () => {
@@ -186,26 +271,49 @@
     }
     $('uncheck').addEventListener('click', () => {
       ticks = new Set();
-      saveTicks(ticks);
+      saveLocal(TICKS, []);
       renderList();
     });
 
-    // Démarrage : menus validés et recettes du carnet courant.
+    // Lit (ou relit) les menus validés et les recettes du carnet : la liste suit les recettes modifiées.
+    async function load() {
+      [recipes, menus] = await Promise.all([Cuisine.store.listRecipes(), Cuisine.store.listMenus()]);
+      menus = menus.filter(m => m.weekStart && Array.isArray(m.items))
+        .sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart)));
+      const ids = new Set(menus.map(m => m.id));
+      [...chosen].forEach(id => { if (!ids.has(id)) chosen.delete(id); });
+      // Cochés d'office : les menus de cette semaine et des suivantes qu'on n'avait pas encore vus.
+      const start = thisWeek();
+      menus.filter(m => m.weekStart >= start && !known.has(m.id)).forEach(m => chosen.add(m.id));
+      if (!known.size && !chosen.size && menus.length) chosen.add(menus[0].id);
+      known = ids;
+      ticks = new Set(readLocal(TICKS, []));
+      shopChoice = readLocal(SHOPS_KEY, {});
+      renderWeeks();
+      renderList();
+    }
+
+    $('refresh').addEventListener('click', async () => {
+      const button = $('refresh');
+      button.disabled = true;
+      try {
+        await load();
+        button.textContent = 'Liste à jour';
+      } catch (err) {
+        Cuisine.showError($('notice'), err);
+      } finally {
+        button.disabled = false;
+        setTimeout(() => { button.textContent = 'Mettre à jour la liste'; }, 2000);
+      }
+    });
+    // Retour sur la page avec « Précédent » (après avoir modifié une recette) : relire les données.
+    window.addEventListener('pageshow', e => { if (e.persisted) load().catch(() => {}); });
+
+    // Démarrage.
     (async () => {
       try {
         await Cuisine.store.ready();
-        [recipes, menus] = await Promise.all([Cuisine.store.listRecipes(), Cuisine.store.listMenus()]);
-        menus = menus.filter(m => m.weekStart && Array.isArray(m.items))
-          .sort((a, b) => String(b.weekStart).localeCompare(String(a.weekStart)));
-        ticks = new Set(readTicks());
-        // Cochés d'office : les menus de cette semaine et des suivantes, sinon le plus récent.
-        const monday = new Date(Cuisine.nextMonday());
-        monday.setDate(monday.getDate() - 7);
-        const thisWeek = Cuisine.isoDate(monday);
-        menus.filter(m => m.weekStart >= thisWeek).forEach(m => chosen.add(m.id));
-        if (!chosen.size && menus.length) chosen.add(menus[0].id);
-        renderWeeks();
-        renderList();
+        await load();
       } catch (err) {
         Cuisine.showError($('weeks'), err, () => location.reload());
       }

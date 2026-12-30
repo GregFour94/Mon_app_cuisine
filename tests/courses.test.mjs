@@ -79,3 +79,16 @@ test('ce qui s\'achète à la pièce est arrondi au-dessus ; les mesures restent
   assert.equal(get('Huile'), '⅓ c. à soupe');
   assert.equal(get('Lardons'), '65 g');
 });
+
+test('rangement par commerce, y compris les pièges (pomme de terre, conserves, produits secs)', () => {
+  const { shopOf } = ctx.Cuisine;
+  const cases = {
+    'Boucher / charcutier': ['lardons', 'blancs de poulet', 'viande hachée', 'côtes de porc', 'magret de canard', 'pâté de campagne'],
+    Poissonnier: ['filet de saumon', 'thon', 'crevettes', 'noix de Saint-Jacques', 'fruits de mer', 'bar'],
+    Légumes: ['pommes de terre', 'oignon rouge', 'gousses d\'ail', 'persil', 'haricots verts', 'gingembre frais', 'chou-fleur'],
+    Fruits: ['pommes', 'citron', 'zeste de citron', 'pêches', 'mangue'],
+    Supermarché: ['thon en boîte', 'bouillon de poulet', 'jus de citron', 'lait de coco', 'huile d\'olive', 'tomates séchées',
+      'raisins secs', 'pois chiches', 'gingembre en poudre', 'fond de veau', 'crème fraîche', 'farine', 'œufs', 'barre de chocolat']
+  };
+  for (const [shop, names] of Object.entries(cases)) names.forEach(n => assert.equal(shopOf(n), shop, n));
+});
