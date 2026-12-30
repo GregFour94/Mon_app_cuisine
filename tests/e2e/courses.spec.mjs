@@ -15,8 +15,8 @@ export const tests = [
     const user = 'courses@x.fr';
     const id = (await api(user, 'GET', '/api/moi')).carnets[0].id;
     const add = (title, servings, ingredients) => api(user, 'POST', `/api/carnets/${id}/recettes`, { title, category: 'Plat', servings, ingredients, steps: [] });
-    const gratin = await add('Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', '200 g de lardons', '10 cl d\'eau', '1 c. à soupe d\'huile']);
-    const soupe = await add('Soupe', '2', ['300 g de pommes de terre, épluchées', '1 oignon émincé', 'sel']);
+    const gratin = await add('Gratin', '4', ['1 kg de pommes de terre', '50 cl de crème fraîche', '2 oignons', '200 g de lardons', '10 cl d\'eau', '1 c. à soupe d\'huile', 'sel et poivre']);
+    const soupe = await add('Soupe', '2', ['300 g de pommes de terre, épluchées', '1 oignon émincé', 'persil']);
     const vieux = await add('Vieille tarte', '4', ['1 pâte brisée']);
     const menu = (weekStart, items) => api(user, 'POST', `/api/carnets/${id}/menus`, { weekStart, season: 'Hiver', items });
     await menu(weekFrom(0), [{ meal: 'soir', recipeId: gratin.id, title: 'Gratin', servings: 2 }]);
@@ -39,20 +39,20 @@ export const tests = [
     assert.match(await line('Pommes de terre').locator('.from').textContent(), /Gratin, Soupe/);
     assert.equal(await qty('Crème fraîche'), '250 ml');
     assert.equal(await qty('Oignon'), '2');
-    assert.equal(await qty('Sel'), '');
+    assert.equal(await qty('Persil'), '');
     assert.equal(await line('Pâte brisée').count(), 0);
     // Rangés par commerce, dans l'ordre du parcours.
-    assert.deepEqual(await page.locator('.shop-section').evaluateAll(s => s.map(x => x.dataset.shop)), ['Boucher / charcutier', 'Légumes', 'Supermarché']);
+    assert.deepEqual(await page.locator('.shop-section').evaluateAll(s => s.map(x => x.dataset.shop)), ['Boucher / charcutier', 'Légumes', 'Herbes', 'Supermarché']);
     assert.equal(await page.locator('[data-shop="Légumes"] li').count(), 2);
     // L'eau et l'huile ne sont pas dans la liste.
-    assert.equal(await page.locator('#skipped').textContent(), 'Pas dans la liste, tu en as toujours : eau, huile.');
+    assert.equal(await page.locator('#skipped').textContent(), 'Pas dans la liste, tu en as toujours : eau, huile, sel et poivre.');
 
     // Cocher un article : il reste coché après rechargement.
-    await line('Sel').locator('input').check();
+    await line('Persil').locator('input').check();
     await page.locator('#count', { hasText: '4 à acheter' }).waitFor();
     await page.reload();
     await page.locator('#list li').first().waitFor();
-    assert.equal(await line('Sel').locator('input').isChecked(), true);
+    assert.equal(await line('Persil').locator('input').isChecked(), true);
 
     // Déplacer les lardons au supermarché : gardé après rechargement.
     await line('Lardons').locator('.move').click();
@@ -73,7 +73,7 @@ export const tests = [
     await page.click('#refresh');
     await line('Gruyère').waitFor();
     assert.equal(await qty('Gruyère'), '50 g');
-    assert.equal(await line('Sel').locator('input').isChecked(), true);
+    assert.equal(await line('Persil').locator('input').isChecked(), true);
 
     // Ajouter l'ancien menu ajoute ses ingrédients ; décocher les autres les retire.
     await page.click('#past-title');

@@ -45,7 +45,6 @@ test('additionne les quantités, convertit les unités et tient compte des porti
   assert.equal(get('oignon r').amount, '1');
   // Pas de nombre de personnes : quantités de la recette telles quelles.
   assert.equal(get('moutarde').amount, '3 c. à soupe');
-  assert.equal(get('sel').amount, '');
   assert.deepEqual(missing, ['Tarte effacée']);
   assert.deepEqual(unscaled, ['Salade']);
   // Triée par ordre alphabétique.
@@ -62,10 +61,10 @@ test('quantités dans des unités qui ne s\'additionnent pas : affichées côte 
   assert.equal(items[0].amount, '1,6 kg + 2 c. à soupe');
 });
 
-test('« sel, poivre » donne deux articles ; une précision après la virgule est ignorée', () => {
-  const recipes = [recipe('a', 'A', '2', ['sel, poivre', '1 oignon, finement émincé', '20 g de beurre, pour le moule', 'thym, laurier'])];
+test('« thym, laurier » donne deux articles ; une précision après la virgule est ignorée', () => {
+  const recipes = [recipe('a', 'A', '2', ['muscade, cannelle', '1 oignon, finement émincé', '20 g de beurre, pour le moule', 'thym, laurier'])];
   const { items } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
-  assert.deepEqual(items.map(i => i.name), ['Beurre', 'Laurier', 'Oignon', 'Poivre', 'Sel', 'Thym']);
+  assert.deepEqual(items.map(i => i.name), ['Beurre', 'Cannelle', 'Laurier', 'Muscade', 'Oignon', 'Thym']);
   assert.equal(items.find(i => i.name === 'Beurre').amount, '20 g');
 });
 
@@ -98,10 +97,11 @@ test('rangement par commerce, y compris les pièges (pomme de terre, conserves, 
   for (const [shop, names] of Object.entries(cases)) names.forEach(n => assert.equal(shopOf(n), shop, n));
 });
 
-test('l\'eau et l\'huile ne sont pas dans la liste, mais l\'eau de fleur d\'oranger oui', () => {
+test('l\'eau, l\'huile, le sel et le poivre ne sont pas dans la liste (sauf produits particuliers)', () => {
   const recipes = [recipe('a', 'A', '2', ['50 cl d\'eau', '20 cl d\'eau tiède', '2 c. à soupe d\'huile d\'olive', 'huile de tournesol',
-    '1 c. à soupe d\'eau de fleur d\'oranger', '200 g de farine'])];
+    '1 c. à soupe d\'eau de fleur d\'oranger', '200 g de farine', 'sel, poivre', 'gros sel', 'poivre du moulin', 'sel et poivre',
+    'fleur de sel', '1 c. à café de poivre de Sichuan'])];
   const { items, skipped } = plain(shoppingList([{ items: [{ recipeId: 'a', servings: 2 }] }], recipes));
-  assert.deepEqual(items.map(i => i.name), ['Eau de fleur d\'oranger', 'Farine']);
-  assert.deepEqual(skipped, ['Eau', 'Eau tiède', 'Huile d\'olive', 'Huile de tournesol']);
+  assert.deepEqual(items.map(i => i.name), ['Eau de fleur d\'oranger', 'Farine', 'Fleur de sel', 'Poivre de Sichuan']);
+  assert.deepEqual(skipped, ['Eau', 'Eau tiède', 'Gros sel', 'Huile d\'olive', 'Huile de tournesol', 'Poivre', 'Poivre du moulin', 'Sel', 'Sel et poivre']);
 });

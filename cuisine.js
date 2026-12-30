@@ -326,10 +326,13 @@ const Cuisine = (() => {
     return fresh ? fresh[0] : 'Supermarché';
   }
 
-  // Ce qu'on a toujours à la maison : l'eau (mais pas « eau de fleur d'oranger ») et l'huile.
+  // Ce qu'on a toujours à la maison : l'eau (mais pas « eau de fleur d'oranger »), l'huile, le sel
+  // (« gros sel » aussi, mais pas « fleur de sel ») et le poivre (mais pas « poivre de Sichuan »).
+  const SPECIAL_PEPPER = ['sichuan', 'timut', 'long', 'cubebe', 'rose'];
   function alwaysAtHome(name) {
     const w = shopWords(name);
-    return w[0] === 'huile' || (w[0] === 'eau' && !w.includes('de'));
+    return w[0] === 'huile' || (w[0] === 'eau' && !w.includes('de')) || w[0] === 'sel' || (w[0] === 'gro' && w[1] === 'sel')
+      || (w[0] === 'poivre' && !w.some(x => SPECIAL_PEPPER.includes(x)));
   }
 
   // Liste de courses de plusieurs menus validés. Chaque recette du menu compte pour ses portions :
