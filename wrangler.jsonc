@@ -9,9 +9,7 @@
   // Les pages du site sont à la racine du dépôt ; .assetsignore exclut le code serveur.
   "assets": {
     "directory": ".",
-    "binding": "ASSETS",
-    // La fiche de l'application passe par le Worker : la version de test y prend un autre nom et une autre icône.
-    "run_worker_first": ["/manifest.webmanifest"]
+    "binding": "ASSETS"
   },
   // Cloudflare Access : adresse de l'équipe (https://<équipe>.cloudflareaccess.com) et
   // audience(s) des applications Access, séparées par des virgules (workers.dev, prévisualisations).

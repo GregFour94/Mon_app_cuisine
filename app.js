@@ -88,7 +88,7 @@
   async function markTest() {
     let data = null;
     try {
-      const res = await fetch('/manifest.webmanifest', { credentials: 'same-origin' });
+      const res = await fetch('/app.webmanifest', { credentials: 'same-origin' });
       data = res.ok ? await res.json() : null;
     } catch (e) { return; }
     if (!data || data.variante !== 'test') return;

@@ -3,7 +3,7 @@
 // Sans réseau (ou si le réseau ne répond pas au bout de quelques secondes), la copie prend le relais :
 // pages, recettes, menus et liste de courses restent lisibles. Les modifications, elles,
 // demandent le réseau (elles ne passent pas par ici).
-const VERSION = '2';
+const VERSION = '3';
 const PAGES = 'pages-' + VERSION;   // pages, styles, scripts, icônes
 const DATA = 'donnees';             // réponses du serveur : recettes, menus, carnets…
 const PHOTOS = 'photos';            // photos des recettes déjà affichées
@@ -14,7 +14,7 @@ const WAIT = 4000;                  // au-delà, on montre la copie (réseau tro
 // Pages gardées dès l'installation, pour qu'elles s'ouvrent sans réseau même jamais visitées.
 const CORE = ['/', '/courses.html', '/menus.html', '/catalogue.html', '/recettes.html', '/historique.html',
   '/carnets.html', '/importer.html', '/validation.html', '/cuisine.css', '/cuisine.js', '/app.js',
-  '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+  '/app.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 // Adresses du serveur jamais gardées : lecture d'un site ou d'une photo par l'IA.
 const NEVER = /^\/api\/(extraire|image|lire-photo)/;

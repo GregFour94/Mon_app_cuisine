@@ -20,7 +20,7 @@ async function phone(pageAs, baseURL, userAgent) {
 
 export const tests = [
   ['application : fiche d\'identité, icônes et service worker sur toutes les pages', async ({ pageAs, baseURL }) => {
-    const res = await fetch(baseURL + '/manifest.webmanifest');
+    const res = await fetch(baseURL + '/app.webmanifest');
     assert.equal(res.status, 200);
     const manifest = await res.json();
     assert.equal(manifest.name, 'Mon App Cuisine');
@@ -101,7 +101,7 @@ export const tests = [
 
     // Prévisualisation : la fiche servie par le Worker porte « variante: test » (voir tests/variante.test.mjs).
     const page = await phone(pageAs, baseURL, IPHONE);
-    await page.context().route('**/manifest.webmanifest', async route => {
+    await page.context().route('**/app.webmanifest', async route => {
       const res = await route.fetch();
       const data = await res.json();
       await route.fulfill({ response: res, json: { ...data, short_name: 'Cuisine TEST', theme_color: '#e8590c', variante: 'test' } });
