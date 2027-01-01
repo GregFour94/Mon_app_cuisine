@@ -48,9 +48,29 @@ export const routes = [
   ['POST', '/api/carnets/:id/transfert', transfert.transfer]
 ];
 
+// Fiche de l'application (manifest.webmanifest). Sur une prévisualisation (VARIANTE = « test », voir
+// wrangler.jsonc), l'application installée porte un autre nom et une icône orange, pour ne pas être
+// confondue avec la vraie ; « variante » permet aux pages d'afficher le bandeau « Version de test ».
+export async function manifest(request, env) {
+  const res = await env.ASSETS.fetch(request);
+  if (!res.ok || env.VARIANTE !== 'test') return res;
+  const data = await res.json();
+  Object.assign(data, {
+    name: 'Mon App Cuisine (version de test)',
+    short_name: 'Cuisine TEST',
+    theme_color: '#e8590c',
+    variante: 'test',
+    icons: data.icons.map(i => ({ ...i, src: i.src.replace('/icons/', '/icons/test/') }))
+  });
+  return new Response(JSON.stringify(data), {
+    headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' }
+  });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/manifest.webmanifest') return manifest(request, env);
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     const who = await identify(request, env);

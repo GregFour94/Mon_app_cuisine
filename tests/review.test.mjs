@@ -13,7 +13,12 @@ const api = (user, method, path, body) => call(worker, t.env, method, path, { us
 test('les prévisualisations reçoivent aussi TEAM_DOMAIN et POLICY_AUD', () => {
   const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   const config = JSON.parse(text);
-  assert.deepEqual(Object.keys(config.previews.vars || {}).sort(), ['POLICY_AUD', 'TEAM_DOMAIN']);
+  assert.deepEqual(Object.keys(config.previews.vars || {}).sort(), ['POLICY_AUD', 'TEAM_DOMAIN', 'VARIANTE']);
+  assert.equal(config.previews.vars.TEAM_DOMAIN, config.vars.TEAM_DOMAIN);
+  assert.equal(config.previews.vars.POLICY_AUD, config.vars.POLICY_AUD);
+  // Seules les prévisualisations sont marquées « test » (nom et icône de l'application installée).
+  assert.equal(config.previews.vars.VARIANTE, 'test');
+  assert.equal(config.vars.VARIANTE, undefined);
 });
 
 test('valider deux fois en même temps la même recette n\'en crée qu\'une', async () => {

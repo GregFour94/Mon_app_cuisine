@@ -83,7 +83,33 @@
   window.addEventListener('online', () => { if (banner) { savedAt = ''; offlineBanner(); } });
   window.addEventListener('offline', () => { if (banner) offlineBanner(); });
 
+  // Version de test (prévisualisation d'une branche) : la fiche de l'application le dit (voir server/worker.js).
+  // On change alors le nom et l'icône que l'iPhone reprend à l'installation, et on affiche un bandeau.
+  async function markTest() {
+    let data = null;
+    try {
+      const res = await fetch('/manifest.webmanifest', { credentials: 'same-origin' });
+      data = res.ok ? await res.json() : null;
+    } catch (e) { return; }
+    if (!data || data.variante !== 'test') return;
+    const set = (selector, attr, value) => { const node = document.querySelector(selector); if (node) node.setAttribute(attr, value); };
+    set('meta[name="apple-mobile-web-app-title"]', 'content', data.short_name);
+    set('link[rel="apple-touch-icon"]', 'href', 'icons/test/apple-touch-icon.png');
+    set('link[rel="icon"]', 'href', 'icons/test/icon.svg');
+    set('meta[name="theme-color"]', 'content', data.theme_color);
+    if (!document.title.startsWith('[TEST]')) document.title = '[TEST] ' + document.title;
+    document.querySelectorAll('.install img').forEach(img => { img.src = 'icons/test/icon-192.png'; });
+    const strip = document.createElement('div');
+    strip.className = 'version-test';
+    strip.setAttribute('role', 'note');
+    strip.textContent = 'Version de test · données d\'essai, pas tes vraies recettes';
+    strip.style.cssText = 'background:#e8590c;color:#fff;text-align:center;padding:6px 12px;' +
+      'padding-top:calc(6px + env(safe-area-inset-top, 0px));font:600 0.85rem/1.3 Figtree,system-ui,sans-serif;';
+    document.body.prepend(strip);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    markTest();
     show();
     const button = document.getElementById('install-button');
     if (button) button.addEventListener('click', async () => {
