@@ -48,9 +48,36 @@ export const routes = [
   ['POST', '/api/carnets/:id/transfert', transfert.transfer]
 ];
 
+// Une prévisualisation : VARIANTE = « test » (voir wrangler.jsonc), ou une adresse de version ou de branche
+// (« 1a2b3c4d-mon-app-cuisine.… », « claude-xxx-mon-app-cuisine.… ») ; la production est « mon-app-cuisine.… »
+// ou un nom de domaine à soi.
+export const isPreview = (request, env) => env.VARIANTE === 'test' ||
+  /^[a-z0-9-]+-mon-app-cuisine\.[a-z0-9-]+\.workers\.dev$/.test(new URL(request.url).hostname);
+
+// Fiche de l'application, demandée par les pages à /app.webmanifest : aucune page du site ne porte ce nom,
+// donc l'adresse arrive toujours au Worker, qui lit le fichier manifest.webmanifest. Sur une prévisualisation,
+// l'application installée porte un autre nom et une icône orange, pour ne pas être confondue avec la vraie ;
+// « variante » permet aux pages d'afficher le bandeau « Version de test ».
+export async function manifest(request, env) {
+  const res = await env.ASSETS.fetch(new Request(new URL('/manifest.webmanifest', request.url), request));
+  if (!res.ok) return res;
+  const data = await res.json();
+  const headers = { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' };
+  if (!isPreview(request, env)) return new Response(JSON.stringify(data), { headers });
+  Object.assign(data, {
+    name: 'Mon App Cuisine (version de test)',
+    short_name: 'Cuisine TEST',
+    theme_color: '#e8590c',
+    variante: 'test',
+    icons: data.icons.map(i => ({ ...i, src: i.src.replace('/icons/', '/icons/test/') }))
+  });
+  return new Response(JSON.stringify(data), { headers });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/app.webmanifest') return manifest(request, env);
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     const who = await identify(request, env);

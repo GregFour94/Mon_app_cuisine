@@ -960,8 +960,14 @@ const Cuisine = (() => {
     try {
       res = await fetch('/api/' + path, init);
     } catch (e) {
+      if (method !== 'GET' && navigator.onLine === false) {
+        throw new Error('Pas de réseau : rien n\'a été enregistré. Réessaie quand le réseau sera revenu.');
+      }
       throw new Error('Impossible de joindre le serveur : vérifie ta connexion internet, puis réessaie.');
     }
+    // Réponse gardée sur l'appareil, servie sans réseau par l'application (voir sw.js) : la page l'affiche.
+    const savedAt = res.headers.get('X-Hors-Ligne');
+    if (savedAt !== null) window.dispatchEvent(new CustomEvent('cuisine:hors-ligne', { detail: savedAt }));
     const data = await res.json().catch(() => null);
     if (res.status === 401) throw new Error('Ta connexion a expiré : recharge la page pour te reconnecter.');
     if (res.status === 409) throw new ConflictError((data && data.error) || 'Modifié entre-temps par un autre membre.', data && data.current);
@@ -987,6 +993,7 @@ const Cuisine = (() => {
             const saved = read(KEYS.carnet, null);
             carnetId = (me.carnets.find(c => c.id === saved) || me.carnets[0] || {}).id || null;
             mountCarnetSwitcher();
+            keepForOffline();
             return { ...me, carnet: this.carnet() };
           })();
           loading.catch(() => { loading = null; });
@@ -1061,6 +1068,20 @@ const Cuisine = (() => {
       refuseInvitation: id => api('POST', 'invitations/' + encodeURIComponent(id) + '/refuser')
     };
   })();
+
+  // Garde de temps en temps (toutes les 6 heures au plus) les recettes et les menus du carnet sur
+  // l'appareil, en arrière-plan : la liste de courses et les recettes restent lisibles sans réseau,
+  // même sans avoir ouvert ces pages. Seulement dans l'application, quand le service worker est actif.
+  function keepForOffline() {
+    const carnet = store.carnet();
+    if (!carnet || !navigator.onLine || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return;
+    const key = 'mon-app-cuisine-copie-' + carnet.id;
+    const last = Number(read(key, 0)) || 0;
+    if (Date.now() - last < 6 * 3600 * 1000) return;
+    write(key, Date.now());
+    const base = '/api/carnets/' + encodeURIComponent(carnet.id) + '/';
+    setTimeout(() => ['recettes', 'menus'].forEach(p => fetch(base + p).catch(() => null)), 3000);
+  }
 
   // Sélecteur du carnet courant, dans la barre de navigation des pages.
   // Changer de carnet mémorise le choix et recharge la page.

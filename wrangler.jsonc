@@ -36,7 +36,9 @@
     // Les variables ne sont pas reprises du niveau principal : elles sont à renseigner ici aussi.
     "vars": {
       "TEAM_DOMAIN": "https://gregfour.cloudflareaccess.com",
-      "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0"
+      "POLICY_AUD": "7e1762434a5da770126d910569be1521ff4f84efaf8f415edf48c98bb5f8fdc0",
+      // Application installée depuis une prévisualisation : nom « Cuisine TEST », icône orange, bandeau sur les pages.
+      "VARIANTE": "test"
     },
     "d1_databases": [
       {

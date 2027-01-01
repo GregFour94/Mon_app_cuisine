@@ -20,7 +20,7 @@ async function phone(pageAs, baseURL, userAgent) {
 
 export const tests = [
   ['application : fiche d\'identité, icônes et service worker sur toutes les pages', async ({ pageAs, baseURL }) => {
-    const res = await fetch(baseURL + '/manifest.webmanifest');
+    const res = await fetch(baseURL + '/app.webmanifest');
     assert.equal(res.status, 200);
     const manifest = await res.json();
     assert.equal(manifest.name, 'Mon App Cuisine');
@@ -90,5 +90,33 @@ export const tests = [
     await ios.waitForLoadState('load');
     assert.equal(await ios.locator('#install').isVisible(), false);
     assert.deepEqual([...desk.errors, ...ios.errors, ...droid.errors], []);
+  }],
+
+  ['application : la version de test a son nom, son icône orange et un bandeau', async ({ pageAs, baseURL }) => {
+    // En production (wrangler dev local) : pas de bandeau.
+    const prod = await pageAs('appli@x.fr');
+    await prod.goto('/courses.html');
+    await prod.waitForLoadState('load');
+    assert.equal(await prod.locator('.version-test').count(), 0);
+
+    // Prévisualisation : la fiche servie par le Worker porte « variante: test » (voir tests/variante.test.mjs).
+    const page = await phone(pageAs, baseURL, IPHONE);
+    await page.context().route('**/app.webmanifest', async route => {
+      const res = await route.fetch();
+      const data = await res.json();
+      await route.fulfill({ response: res, json: { ...data, short_name: 'Cuisine TEST', theme_color: '#e8590c', variante: 'test' } });
+    });
+    for (const f of ['index.html', 'courses.html']) {
+      await page.goto('/' + f);
+      await page.locator('.version-test', { hasText: 'Version de test' }).waitFor();
+    }
+    const head = await page.evaluate(() => ({
+      title: document.querySelector('meta[name="apple-mobile-web-app-title"]').content,
+      icon: document.querySelector('link[rel="apple-touch-icon"]').getAttribute('href'),
+      tab: document.title
+    }));
+    assert.deepEqual(head, { title: 'Cuisine TEST', icon: 'icons/test/apple-touch-icon.png', tab: '[TEST] Liste de courses – Mon App Cuisine' });
+    assert.equal((await fetch(baseURL + '/icons/test/apple-touch-icon.png')).status, 200);
+    assert.deepEqual([...prod.errors, ...page.errors], []);
   }]
 ];
