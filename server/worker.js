@@ -74,10 +74,27 @@ export async function manifest(request, env) {
   return new Response(JSON.stringify(data), { headers });
 }
 
+// Partage reçu sans le service worker (application pas encore prête) : le lien et le texte passent par
+// l'adresse de la page Importer ; les photos ne peuvent pas suivre, la page le signale.
+export async function share(request) {
+  let text = '', photos = 0;
+  try {
+    const form = await request.formData();
+    text = ['title', 'text', 'url'].map(k => form.get(k) || '').filter(v => typeof v === 'string' && v).join('\n').slice(0, 4000);
+    photos = form.getAll('fichiers').filter(f => typeof f !== 'string' && f.size).length;
+  } catch (e) { /* formulaire illisible */ }
+  const to = new URL('/importer.html', request.url);
+  to.searchParams.set('partage', '1');
+  if (text) to.searchParams.set('texte', text);
+  if (photos) to.searchParams.set('photos-perdues', String(photos));
+  return Response.redirect(to.href, 303);
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/app.webmanifest') return manifest(request, env);
+    if (pathname === '/partage' && request.method === 'POST') return share(request);
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     const who = await identify(request, env);

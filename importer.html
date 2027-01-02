@@ -165,6 +165,8 @@
       <label class="prefer"><input type="checkbox" id="prefer"> Ouvrir ce mode en premier la prochaine fois</label>
     </section>
 
+    <div id="share-notice" style="scroll-margin-top: 90px;" hidden></div>
+
     <!-- Mode : fichier -->
     <section class="panel" id="panel-fichier" hidden>
       <div class="panel-head">
@@ -184,6 +186,13 @@
         <span class="meta">ou clique pour les choisir · sur téléphone, tu peux prendre une photo</span>
       </label>
       <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,text/plain" hidden>
+      <div class="actions" id="camera-row" style="margin-top: 12px; justify-content: flex-start;" hidden>
+        <button type="button" class="btn primary" id="camera">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+          Prendre en photo
+        </button>
+      </div>
+      <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
       <p class="server-status" id="file-reader"></p>
       <ul class="found" id="file-list"></ul>
       <div class="actions" style="margin-top: 16px;">
@@ -589,11 +598,94 @@
       })), e.currentTarget, $('export-fetch').checked);
     });
 
+    // ---- Appareil photo (téléphone) : ouvre directement l'appareil, la photo est lue comme un fichier ----
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    $('camera-row').hidden = !touch;
+    $('camera').addEventListener('click', () => $('camera-input').click());
+    $('camera-input').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+
+    // ---- Partage depuis une autre application (« Partager › Ma Cuisine ») ----
+    // Le service worker (sw.js) a gardé le partage sur l'appareil ; sans lui, le texte arrive dans l'adresse.
+    // Le message s'affiche juste au-dessus de ce qui a été reçu, et la page y défile directement.
+    function shareNotice(kind, text) {
+      const box = $('share-notice');
+      box.replaceChildren(el('p', { className: 'notice ' + kind, style: 'margin: 12px 0;', textContent: text }));
+      box.hidden = false;
+      const target = current === 'lien' ? $('links') : current === 'fichier' ? $('file-list') : null;
+      if (target) target.before(box);
+      box.scrollIntoView({ block: 'start' });
+    }
+    async function readShare() {
+      const params = new URLSearchParams(location.search);
+      if (!params.has('partage')) return false;
+      history.replaceState(null, '', 'importer.html');
+      let info = { title: '', text: params.get('texte') || '', url: '', files: [] };
+      let cache = null;
+      if ('caches' in window) {
+        cache = await caches.open('partage');
+        const saved = await cache.match('/__partage/info');
+        if (saved) info = await saved.json();
+      }
+      const lost = Number(params.get('photos-perdues')) || 0;
+      // Photos ou documents partagés : lus comme des fichiers déposés (l'IA lit les photos).
+      const shared = [];
+      for (const f of info.files || []) {
+        const res = cache && await cache.match(f.key);
+        if (res) shared.push(new File([await res.blob()], f.name, { type: f.type }));
+      }
+      if (cache) await caches.delete('partage');
+      const words = [info.title, info.text, info.url].filter(Boolean).join('\n');
+      const urls = [...new Set(words.match(/https?:\/\/[^\s"'<>]+/g) || [])];
+      if (shared.length) {
+        // Attendre de savoir si l'IA est disponible, pour que la photo soit lue tout de suite.
+        reader = await Cuisine.photoReaderAvailable().catch(() => false);
+        selectMode('fichier');
+        shareNotice('ok', plural(shared.length, 'fichier') + ' reçu' + (shared.length > 1 ? 's' : '') + ' par le partage : vérifie, puis envoie à la validation.');
+        await addFiles(shared);
+        $('share-notice').scrollIntoView({ block: 'start' });
+        return true;
+      }
+      if (lost) {
+        selectMode('fichier');
+        shareNotice('warn', 'La photo partagée n\'a pas pu être reçue (l\'application venait d\'être installée) : partage-la encore une fois, ou choisis-la ci-dessous.');
+        return true;
+      }
+      if (urls.length) {
+        // Lien d'une page ou d'une publication : envoyé tout de suite à la validation, avec récupération du contenu.
+        selectMode('lien');
+        $('links').value = urls.join('\n');
+        readLinks();
+        shareNotice('ok', 'Lien reçu par le partage : récupération de la recette…');
+        await Cuisine.serverAvailable().then(ok => { server = ok; });
+        sendToValidation(links, $('link-send'), true);
+        return true;
+      }
+      if (words.trim()) {
+        // Texte sans lien (une recette copiée) : lu comme une fiche texte.
+        selectMode('fichier');
+        shareNotice('ok', 'Texte reçu par le partage : vérifie, puis envoie à la validation.');
+        await addFiles([new File([words], (info.title || 'Recette partagée').slice(0, 60) + '.txt', { type: 'text/plain' })]);
+        return true;
+      }
+      shareNotice('warn', 'Le partage ne contenait ni lien, ni texte, ni photo.');
+      return false;
+    }
+
     // ---- Démarrage : le mode préféré s'ouvre directement ----
     renderPending();
     renderPlatform();
     renderFavorite();
-    if (Cuisine.getImportMode()) selectMode(Cuisine.getImportMode());
+    readShare().then(done => {
+      if (done) return;
+      const params = new URLSearchParams(location.search);
+      // Raccourci « Photo d'une recette » (appui long sur l'icône) : le mode fichier, bouton photo en avant.
+      if (params.has('photo')) {
+        selectMode('fichier');
+        $('camera-row').hidden = false;
+        $('camera').focus();
+        $('panel-fichier').scrollIntoView({ block: 'start' });
+      } else if (Cuisine.getImportMode()) selectMode(Cuisine.getImportMode());
+    }).catch(err => shareNotice('warn', 'Le partage n\'a pas pu être lu : ' + err.message));
   </script>
 </body>
 </html>

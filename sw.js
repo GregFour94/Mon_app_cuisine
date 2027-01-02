@@ -3,7 +3,7 @@
 // Sans réseau (ou si le réseau ne répond pas au bout de quelques secondes), la copie prend le relais :
 // pages, recettes, menus et liste de courses restent lisibles. Les modifications, elles,
 // demandent le réseau (elles ne passent pas par ici).
-const VERSION = '3';
+const VERSION = '4';
 const PAGES = 'pages-' + VERSION;   // pages, styles, scripts, icônes
 const DATA = 'donnees';             // réponses du serveur : recettes, menus, carnets…
 const PHOTOS = 'photos';            // photos des recettes déjà affichées
@@ -114,6 +114,29 @@ async function fonts(event) {
   return hit || network;
 }
 
+// Partage depuis une autre application du téléphone (« Partager › Ma Cuisine », voir share_target dans
+// manifest.webmanifest) : lien, texte et photos sont gardés sur l'appareil, puis la page Importer s'ouvre
+// et les reprend. Rien ne part sur le réseau ici : même si la connexion Cloudflare a expiré, la photo
+// attend sur le téléphone le temps de se reconnecter.
+const SHARE = 'partage';
+async function receiveShare(request) {
+  try {
+    const form = await request.formData();
+    await caches.delete(SHARE);
+    const cache = await caches.open(SHARE);
+    const files = [];
+    for (const file of form.getAll('fichiers')) {
+      if (!(file instanceof File) || !file.size) continue;
+      const key = '/__partage/fichier-' + files.length;
+      await cache.put(key, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } }));
+      files.push({ key, name: file.name || 'photo.jpg', type: file.type || '' });
+    }
+    const info = { title: form.get('title') || '', text: form.get('text') || '', url: form.get('url') || '', files, at: Date.now() };
+    await cache.put('/__partage/info', new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } }));
+  } catch (e) { /* partage illisible : la page Importer s'ouvre simplement */ }
+  return Response.redirect('/importer.html?partage=1', 303);
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(PAGES);
@@ -129,7 +152,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keep = [PAGES, DATA, PHOTOS, FONTS];
+    const keep = [PAGES, DATA, PHOTOS, FONTS, SHARE];
     await Promise.all((await caches.keys()).filter(k => !keep.includes(k)).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
@@ -137,8 +160,12 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (request.method === 'POST' && url.origin === self.location.origin && url.pathname === '/partage') {
+    event.respondWith(receiveShare(request));
+    return;
+  }
+  if (request.method !== 'GET') return;
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(fonts(event));
     return;
